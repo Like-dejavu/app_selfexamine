@@ -1,0 +1,39 @@
+# --- 密钥与本地配置（只提交 .env.example）---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- 运行时数据 ---
+uploads/
+reports/
+data/
+*.db
+*.sqlite3
+*.db-journal
+*.log
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# --- Node（若启用前端构建）---
+node_modules/
+.vite/
+
+# --- 编辑器 / 系统 ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

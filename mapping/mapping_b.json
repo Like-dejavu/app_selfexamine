@@ -1,0 +1,159 @@
+{
+  "_schema": "privacy-check/mapping-b@1",
+  "_version": "v1.0",
+  "_date": "2026-12-22",
+  "_source": "权限映射表-v0.1.md 表B（第 66—87 行）",
+  "_note": "patterns 用于三路特征命中（manifest 组件名 / .so 名 / dex 字符串前缀）；declares_obligation=false 的类别不计入 5-01 声明义务",
+  "identification": {
+    "channels": ["manifest_components", "native_libs", "dex_strings"],
+    "confidence_by_hits": { "1": "medium", "2": "high", "3": "critical" },
+    "match_method": "lowercase substring prefix match on component class name, .so filename stem, and dex string literal"
+  },
+  "categories": [
+    {
+      "id": "push_thirdparty",
+      "name": "推送（第三方推送）",
+      "patterns": ["com.igexin", "com.xiaomi.mipush", "com.umeng.message", "com.getui", "com.jpush"],
+      "subjects": ["device_id", "app_list"],
+      "requirement": "须列明 SDK 名称、目的（消息推送）、方式、范围",
+      "confidence": "high",
+      "declares_obligation": true
+    },
+    {
+      "id": "push_vendor",
+      "name": "厂商推送通道",
+      "patterns": ["com.huawei.hms", "com.heytap.mcs", "com.vivo.push", "com.oppo.mcs"],
+      "subjects": ["device_id"],
+      "requirement": "须列明 SDK 名称、目的、方式、范围；常被漏列",
+      "confidence": "high",
+      "declares_obligation": true,
+      "note": "与 push_thirdparty 合并声明时常只写一家，须按类逐一核对"
+    },
+    {
+      "id": "analytics",
+      "name": "统计/分析",
+      "patterns": ["com.umeng.analytics", "com.sensorsdata", "com.google.android.gms.analytics", "com.flurry"],
+      "subjects": ["device_id", "usage_behavior"],
+      "requirement": "须列明统计类 SDK 与采集范围",
+      "confidence": "high",
+      "declares_obligation": true
+    },
+    {
+      "id": "ads",
+      "name": "广告/变现",
+      "patterns": ["com.bytedance.sdk", "com.qq.e", "com.google.android.gms.ads", "com.kwad", "com.mbridge"],
+      "subjects": ["device_id", "location_coarse", "app_list"],
+      "requirement": "须单列广告 SDK 与个性化推荐说明",
+      "confidence": "high",
+      "declares_obligation": true
+    },
+    {
+      "id": "map_location",
+      "name": "地图/定位",
+      "patterns": ["com.amap.api", "com.baidu.location", "com.tencent.map"],
+      "subjects": ["location_precise", "location_coarse", "wifi_list"],
+      "requirement": "须列明位置用途与频度",
+      "confidence": "high",
+      "declares_obligation": true
+    },
+    {
+      "id": "payment",
+      "name": "支付",
+      "patterns": ["com.tencent.mm.opensdk", "com.alipay", "com.unionpay"],
+      "subjects": ["order_info", "device_id"],
+      "requirement": "须列明支付信息范围",
+      "confidence": "medium",
+      "declares_obligation": true
+    },
+    {
+      "id": "login_share",
+      "name": "登录/分享",
+      "patterns": ["com.tencent.tauth", "com.sina.weibo", "cn.sharesdk"],
+      "subjects": ["social_profile", "device_id", "app_list"],
+      "requirement": "须列明第三方账号信息范围",
+      "confidence": "medium",
+      "declares_obligation": true
+    },
+    {
+      "id": "apm_crash",
+      "name": "崩溃监控/APM",
+      "patterns": ["com.tencent.bugly", "com.google.firebase.crashlytics", "com.uc.crashsdk"],
+      "subjects": ["device_id", "log"],
+      "requirement": "须列明崩溃日志采集",
+      "confidence": "high",
+      "declares_obligation": true
+    },
+    {
+      "id": "rtc_av",
+      "name": "音视频/RTC",
+      "patterns": ["io.agora", "com.tencent.trtc", "com.tencent.liteav"],
+      "subjects": ["audio", "camera"],
+      "requirement": "须列明音视频采集场景",
+      "confidence": "high",
+      "declares_obligation": true
+    },
+    {
+      "id": "risk_control",
+      "name": "风控/人机验证",
+      "patterns": ["com.geetest", "com.ishumei", "com.netease.nis"],
+      "subjects": ["device_id", "usage_behavior"],
+      "requirement": "须列明风控用途",
+      "confidence": "medium",
+      "declares_obligation": true
+    },
+    {
+      "id": "customer_service",
+      "name": "客服",
+      "patterns": ["com.sobot", "com.udesk", "com.tencent.qcloud.tim"],
+      "subjects": ["chat_content", "device_id"],
+      "requirement": "须列明客服会话采集",
+      "confidence": "medium",
+      "declares_obligation": true
+    },
+    {
+      "id": "hardening",
+      "name": "加固/壳",
+      "patterns": ["com.tencent.StubShell", "libjiagu", "libDexHelper"],
+      "subjects": [],
+      "requirement": "不计入声明义务，但须在 SDK 清单中标注为加固",
+      "confidence": "low",
+      "declares_obligation": false
+    },
+    {
+      "id": "hot_update",
+      "name": "热更新/动态下发",
+      "patterns": ["com.tencent.tinker", "com.bytedance.tinker"],
+      "subjects": [],
+      "requirement": "不计入声明义务；动态代码风险另行记录",
+      "confidence": "low",
+      "declares_obligation": false
+    },
+    {
+      "id": "webview_kernel",
+      "name": "WebView 内核",
+      "patterns": ["com.tencent.smtt", "com.uc.webview"],
+      "subjects": ["device_id"],
+      "requirement": "须列明浏览器内核采集",
+      "confidence": "medium",
+      "declares_obligation": true
+    },
+    {
+      "id": "attribution",
+      "name": "数据归因/深链",
+      "patterns": ["com.appsflyer", "com.adjust", "com.tencent.mobiedata"],
+      "subjects": ["device_id"],
+      "requirement": "须列明归因用途",
+      "confidence": "medium",
+      "declares_obligation": true
+    },
+    {
+      "id": "vendor_suite",
+      "name": "厂商服务（华为/小米全家桶）",
+      "patterns": ["com.huawei.hms", "com.xiaomi.mipush"],
+      "subjects": ["device_id"],
+      "requirement": "与厂商推送合并声明",
+      "confidence": "medium",
+      "declares_obligation": true
+    }
+  ]
+}

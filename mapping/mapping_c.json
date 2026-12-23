@@ -1,0 +1,197 @@
+{
+  "_schema": "privacy-check/mapping-c@1",
+  "_version": "v1.0",
+  "_date": "2026-12-22",
+  "_source": "权限映射表-v0.1.md 表C（第 89—120 行）+ 第五节 5-01 要件表",
+  "_note": "labels 用于文本命中；negative_examples 仅供提示词 few-shot 与测试用，不参与自动判定；否定/限定规则由校验层强制执行",
+  "subject_taxonomy": [
+    "accounts",
+    "activity",
+    "app_list",
+    "audio",
+    "bluetooth",
+    "calendar",
+    "call_log",
+    "camera",
+    "chat_content",
+    "contacts",
+    "device_id",
+    "health",
+    "location_background",
+    "location_coarse",
+    "location_precise",
+    "log",
+    "media_audio",
+    "media_image",
+    "media_location",
+    "media_video",
+    "notification",
+    "order_info",
+    "overlay",
+    "phone_call",
+    "phone_number",
+    "sms",
+    "social_profile",
+    "storage",
+    "storage_all",
+    "usage_behavior",
+    "wifi_list"
+  ],
+  "subjects": {
+    "contacts": {
+      "labels": ["通讯录", "联系人", "手机号本", "通讯信息", "手机联系人"],
+      "negative_examples": ["我们不会读取您的通讯录"]
+    },
+    "device_id": {
+      "labels": ["设备信息", "设备标识", "设备型号", "IMEI", "IMSI", "OAID", "Android ID", "MAC 地址", "序列号", "设备唯一标识"],
+      "negative_examples": ["设备信息（不含个人身份信息）"]
+    },
+    "location_precise": {
+      "labels": ["精确位置", "GPS 位置", "经纬度", "行踪轨迹", "定位信息"],
+      "negative_examples": ["根据 IP 判断大致城市"]
+    },
+    "location_coarse": {
+      "labels": ["大致位置", "城市", "地区", "粗略位置"],
+      "negative_examples": []
+    },
+    "audio": {
+      "labels": ["麦克风", "录音", "语音", "音频信息"],
+      "negative_examples": ["语音输入仅用于转文字，不上传"]
+    },
+    "camera": {
+      "labels": ["相机", "摄像头", "拍照", "扫码", "录视频"],
+      "negative_examples": []
+    },
+    "media_image": {
+      "labels": ["相册", "图片", "照片", "媒体文件"],
+      "negative_examples": ["读取相册需您授权"]
+    },
+    "sms": {
+      "labels": ["短信", "短信息", "短信内容", "验证码"],
+      "negative_examples": ["我们不会读取您的短信"]
+    },
+    "call_log": {
+      "labels": ["通话记录", "通信记录", "通话信息"],
+      "negative_examples": []
+    },
+    "calendar": {
+      "labels": ["日历", "日程"],
+      "negative_examples": []
+    },
+    "health": {
+      "labels": ["健康数据", "心率", "体温", "运动数据"],
+      "negative_examples": []
+    },
+    "activity": {
+      "labels": ["步数", "运动状态", "活动识别"],
+      "negative_examples": []
+    },
+    "app_list": {
+      "labels": ["应用列表", "已安装应用", "软件列表", "设备内应用"],
+      "negative_examples": []
+    },
+    "wifi_list": {
+      "labels": ["Wi-Fi 列表", "附近 Wi-Fi", "BSSID"],
+      "negative_examples": []
+    },
+    "bluetooth": {
+      "labels": ["蓝牙", "附近设备"],
+      "negative_examples": []
+    },
+    "phone_number": {
+      "labels": ["手机号码", "本机号码"],
+      "negative_examples": ["手机号（注册时您主动填写）"]
+    },
+    "storage": {
+      "labels": ["存储", "文件", "本地文件"],
+      "negative_examples": []
+    },
+    "usage_behavior": {
+      "labels": ["使用行为", "浏览记录", "页面访问", "点击行为"],
+      "negative_examples": []
+    },
+    "order_info": {
+      "labels": ["订单信息", "交易记录", "支付信息"],
+      "negative_examples": []
+    },
+    "social_profile": {
+      "labels": ["头像", "昵称", "第三方账号信息"],
+      "negative_examples": []
+    },
+    "chat_content": {
+      "labels": ["会话内容", "聊天记录", "客服会话"],
+      "negative_examples": []
+    },
+    "log": {
+      "labels": ["日志", "崩溃日志", "错误信息"],
+      "negative_examples": []
+    },
+    "notification": {
+      "labels": ["通知", "推送通知"],
+      "negative_examples": []
+    },
+    "accounts": { "labels": ["账户列表", "手机账户"], "negative_examples": [] },
+    "location_background": { "labels": ["后台位置", "持续定位"], "negative_examples": [] },
+    "media_video": { "labels": ["视频", "录像"], "negative_examples": [] },
+    "media_audio": { "labels": ["音频", "音乐文件"], "negative_examples": [] },
+    "media_location": { "labels": ["照片位置信息", "EXIF"], "negative_examples": [] },
+    "storage_all": { "labels": ["所有文件访问权限"], "negative_examples": [] },
+    "phone_call": { "labels": ["拨打电话", "直接拨号", "接听电话"], "negative_examples": [] },
+    "overlay": { "labels": ["悬浮窗", "在其他应用上层显示"], "negative_examples": [] }
+  },
+  "rules": {
+    "negation": {
+      "window_before_chars": 12,
+      "tokens": ["不", "不会", "无需", "未", "非"],
+      "action": "discard_hit",
+      "meaning": "属否认采集，不是声明"
+    },
+    "qualifier": {
+      "window_after_chars": 20,
+      "tokens": ["不含", "除外", "仅限", "不涉及"],
+      "action": "downgrade_to_qualified",
+      "meaning": "限定声明，须人工复核，不计为完整覆盖"
+    },
+    "authorization_notice": {
+      "tokens": ["需您授权", "仅在您同意后", "经您允许"],
+      "action": "not_a_declaration",
+      "meaning": "授权说明不计为采集声明"
+    },
+    "priority": ["negation", "qualifier", "authorization_notice", "declaration"]
+  },
+  "sharing_requirements_5_01": [
+    { "id": "share", "name": "共享", "keywords": ["共享", "提供给第三方", "与合作伙伴共享"] },
+    { "id": "transfer", "name": "转让", "keywords": ["转让", "并购", "重组时的转移"] },
+    { "id": "public_disclosure", "name": "公开披露", "keywords": ["公开披露", "公示"] },
+    { "id": "entrusted_processing", "name": "委托处理", "keywords": ["委托处理", "受托方", "服务提供商"] },
+    { "id": "third_party_sdk_section", "name": "第三方 SDK 专章", "keywords": ["第三方 SDK", "第三方代码", "插件", "合作方 SDK 清单"] },
+    { "id": "anonymization", "name": "匿名化/去标识化", "keywords": ["匿名化", "去标识化", "脱敏"], "note": "仅作抗辩要件，不免除声明义务" }
+  ],
+  "verdict_chains": {
+    "3-09": [
+      "subjects_declared = extract_subjects(policy_text)  # labels 命中 → 否定/限定过滤",
+      "subjects_manifest = {MAP_A[p].subject for p in manifest.permissions if p in MAP_A}",
+      "undeclared = subjects_manifest - subjects_declared",
+      "verdict = violation if undeclared else no_inconsistency_static_approx"
+    ],
+    "2-01": [
+      "for sdk in sdk_list: need = MAP_B[sdk.category].subjects",
+      "coverage 判定：政策是否对该 SDK 逐类声明其 subjects",
+      "verdict = violation if missing else (compliant if all_recognized else undetermined)"
+    ],
+    "5-01": [
+      "if 政策文本缺失: undetermined/TEXT_ABSENT",
+      "if 无任何共享/转让/公开披露/委托处理 且 存在非加固类 SDK: violation(DECLARATION_MISSING)",
+      "if 有委托处理 但 无 SDK 清单/未提及该类 SDK: violation(CATEGORY_NOT_COVERED)",
+      "if 有 SDK 清单 且 逐类列明: compliant_no_inconsistency（不构成合规认定）"
+    ]
+  },
+  "confidence_rules": [
+    { "case": "权限名精确命中表A + 政策有同义表述且无否定句", "confidence": "high", "action": "判已声明" },
+    { "case": "权限名命中但政策表述为限定语", "confidence": "medium", "action": "标限定声明，计入未完整覆盖" },
+    { "case": "SDK 仅 1 路特征命中", "confidence": "medium", "action": "计入清单并标待确认" },
+    { "case": "SDK 类别为加固/热更新", "confidence": null, "action": "不计入声明义务，单独列出" },
+    { "case": "政策文本为图片/扫描件", "confidence": "low", "action": "无法判定（文本不可解析）" },
+    { "case": "政策非简体中文", "confidence": null, "action": "触发 1-04 线索" }
+  ]
+}

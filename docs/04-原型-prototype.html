@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App 隐私自查助手 · 可点击原型 v1.0</title>
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#ffffff; --ink:#1f2937; --sub:#5b6577; --line:#e3e8f2;
+    --brand:#2f5bea; --brand-ink:#1e3fa8; --brand-soft:#eaf0ff;
+    --ok:#15803d; --ok-bg:#dcfce7; --bad:#b91c1c; --bad-bg:#fee2e2;
+    --warn:#b45309; --warn-bg:#fef3c7; --clue:#6d28d9; --clue-bg:#ede9fe;
+    --mute:#64748b; --mute-bg:#e2e8f0; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  button{font:inherit;cursor:pointer}
+  a{color:var(--brand)}
+  .topbar{position:sticky;top:0;z-index:20;background:#0f1c3f;color:#fff;padding:10px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  .brand{font-weight:700;font-size:16px;letter-spacing:.2px;display:flex;align-items:center;gap:8px}
+  .brand small{font-weight:400;opacity:.7;font-size:12px;margin-left:4px}
+  .topbar .spacer{flex:1}
+  .topbar .lbl{font-size:12px;opacity:.7}
+  .samplebar{display:flex;gap:6px;flex-wrap:wrap}
+  .samplebar button{background:rgba(255,255,255,.08);color:#dbe4ff;border:1px solid rgba(255,255,255,.18);padding:5px 10px;border-radius:999px;font-size:12.5px}
+  .samplebar button.on{background:#fff;color:#0f1c3f;font-weight:600;border-color:#fff}
+  .stepper{display:flex;gap:0;justify-content:center;padding:18px 16px 4px;flex-wrap:wrap}
+  .step{display:flex;align-items:center;gap:8px;color:#93a0b8;font-size:13px;padding:0 14px}
+  .step .n{width:24px;height:24px;border-radius:50%;background:#dfe5f0;color:#6b7790;display:grid;place-items:center;font-size:12px;font-weight:700}
+  .step.on{color:var(--brand-ink);font-weight:600}
+  .step.on .n{background:var(--brand);color:#fff}
+  .step.done{color:var(--ok)}
+  .step.done .n{background:var(--ok);color:#fff}
+  .step:not(:last-child)::after{content:"";width:26px;height:1px;background:#cfd8e8;margin-left:12px}
+  main{max-width:1080px;margin:0 auto;padding:14px 18px 60px}
+  .page{display:none}
+  .page.on{display:block}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;box-shadow:0 1px 2px rgba(16,24,40,.04);margin-bottom:16px}
+  h1{font-size:22px;margin:6px 0 4px}
+  h2{font-size:16px;margin:0 0 10px}
+  h3{font-size:14px;margin:14px 0 6px}
+  .lede{color:var(--sub);margin:0 0 14px}
+  .muted{color:var(--sub)}
+  .small{font-size:12.5px}
+  .pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;white-space:nowrap}
+  .v-violation{color:var(--bad);background:var(--bad-bg)}
+  .v-compliant{color:var(--ok);background:var(--ok-bg)}
+  .v-undetermined{color:var(--warn);background:var(--warn-bg)}
+  .v-clue_absent{color:var(--clue);background:var(--clue-bg)}
+  .v-clue_present{color:var(--clue);background:var(--clue-bg);border:1px dashed #a78bfa}
+  .v-not_covered{color:var(--mute);background:var(--mute-bg)}
+  .banner{border-radius:10px;padding:10px 14px;font-size:13.5px;margin-bottom:14px;display:flex;gap:8px;align-items:flex-start}
+  .banner.warn{background:var(--warn-bg);color:#7c2d12;border:1px solid #fcd34d}
+  .banner.danger{background:var(--bad-bg);color:#7f1d1d;border:1px solid #fca5a5}
+  .banner.info{background:var(--brand-soft);color:#1e3a8a;border:1px solid #bfdbfe}
+  .drop{border:2px dashed #b9c6e3;border-radius:12px;background:#fbfcff;padding:22px;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  .file-chip{display:flex;gap:12px;align-items:center}
+  .file-ico{width:42px;height:42px;border-radius:10px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;font-weight:700;font-size:12px}
+  .fname{font-weight:600}
+  .row{display:flex;gap:16px;flex-wrap:wrap}
+  .row>.col{flex:1;min-width:260px}
+  label.opt{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;font-size:13.5px}
+  label.opt input{margin-top:4px}
+  textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:13.5px;resize:vertical;background:#fff;color:var(--ink)}
+  .btn{border:0;border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px}
+  .btn.primary{background:var(--brand);color:#fff}
+  .btn.primary:disabled{background:#9db1ea;cursor:not-allowed}
+  .btn.ghost{background:#fff;color:var(--brand-ink);border:1px solid #c7d4f8}
+  .btn.small{padding:6px 12px;font-size:13px}
+  .actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .kpi b{font-size:24px;display:block;line-height:1.2}
+  .kpi span{font-size:12.5px;color:var(--sub)}
+  .kpi.bad b{color:var(--bad)} .kpi.ok b{color:var(--ok)} .kpi.warn b{color:var(--warn)} .kpi.clue b{color:var(--clue)} .kpi.mute b{color:var(--mute)}
+  .reader{border-radius:14px;padding:18px 20px;margin-bottom:14px;border:1px solid #c7d7fe;background:linear-gradient(180deg,#eef4ff 0%,#f8faff 100%)}
+  .reader .who{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:var(--brand-ink);letter-spacing:.4px;margin-bottom:6px}
+  .reader .who .ico{width:22px;height:22px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:12px}
+  .reader h3.headline{font-size:19px;margin:0 0 6px;line-height:1.5}
+  .reader ul{margin:4px 0 8px;padding-left:20px}
+  .reader .boundary{font-size:12.5px;color:var(--sub);border-top:1px dashed #c7d7fe;padding-top:8px;margin-top:6px}
+  .dev{border:1px solid #f3d9a4;background:#fffaf0;border-radius:14px;padding:16px 20px;margin-bottom:16px}
+  .dev .who{font-size:12.5px;font-weight:700;color:#92400e;letter-spacing:.4px;margin-bottom:6px}
+  .rem{border:1px solid #fde68a;background:#fff;border-radius:10px;padding:10px 12px;margin-top:8px}
+  .rem code{display:block;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin:6px 0;font:12.5px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap}
+  .clause{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;background:#fff;display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+  .clause.click{cursor:pointer}
+  .clause.click:hover{border-color:#b9c8f0;box-shadow:0 2px 8px rgba(47,91,234,.08)}
+  .clause .cid{font:12px ui-monospace,Consolas,monospace;color:#8492aa;margin-right:6px}
+  .clause .title{font-weight:600}
+  .clause .why{font-size:13px;color:var(--sub);margin-top:2px}
+  .clause .right{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+  .meter{height:8px;border-radius:999px;background:#e8edf7;overflow:hidden;flex:1}
+  .meter i{display:block;height:100%;background:linear-gradient(90deg,#2f5bea,#6d8dfb)}
+  .stage{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;margin-bottom:6px;background:#f8fafd;border:1px solid var(--line);font-size:13.5px}
+  .stage.doing{border-color:#bfdbfe;background:#eff6ff;color:var(--brand-ink);font-weight:600}
+  .stage.ok{color:var(--ok)} .stage.ok .dot{background:var(--ok)}
+  .stage .dot{width:18px;height:18px;border-radius:50%;background:#cbd5e1;display:grid;place-items:center;color:#fff;font-size:11px;flex:none}
+  .spin{width:16px;height:16px;border:2px solid #bfdbfe;border-top-color:var(--brand);border-radius:50%;animation:sp 1s linear infinite;flex:none}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .drawer{position:fixed;inset:0;background:rgba(15,28,63,.35);z-index:50;display:none;align-items:stretch;justify-content:flex-end}
+  .drawer.on{display:flex}
+  .drawer .panel{width:min(640px,96vw);background:#fff;overflow-y:auto;padding:22px 24px 40px;box-shadow:-8px 0 30px rgba(15,28,63,.18)}
+  .drawer .head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:6px}
+  .x{border:0;background:#eef2f8;width:32px;height:32px;border-radius:8px;font-size:16px;color:#475569}
+  .ev{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+  .ev .subj{font-weight:600;font-size:13.5px}
+  .ev .quote{font-size:13.5px;margin-top:4px;border-left:3px solid #9db4f5;padding:2px 0 2px 10px;color:#334155;background:#f8faff}
+  .ev .meta{font-size:12px;color:var(--sub);margin-top:4px}
+  .ev.excluded{background:#fafafa;border-style:dashed;opacity:.88}
+  details.fold{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff}
+  details.fold summary{cursor:pointer;font-weight:600;font-size:13.5px}
+  .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;margin-top:8px}
+  .citem{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;background:#fbfcfe}
+  .citem b{font:12px ui-monospace,Consolas,monospace;color:#64748b;margin-right:4px}
+  .report{background:#fff;border:1px solid var(--line);border-radius:12px;padding:34px 38px;box-shadow:0 2px 10px rgba(16,24,40,.05)}
+  .report h1{font-size:20px;margin:0 0 2px}
+  .report .rhead{border-bottom:2px solid #0f1c3f;padding-bottom:12px;margin-bottom:16px}
+  .report table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
+  .report th,.report td{border:1px solid #d7deea;padding:6px 8px;text-align:left;vertical-align:top}
+  .report th{background:#f1f5fb;font-weight:600}
+  .report .rsec{margin-top:20px}
+  .report h2{font-size:14px;border-left:4px solid var(--brand);padding-left:8px;margin:0 0 6px}
+  .report .foot{margin-top:24px;border-top:1px solid var(--line);padding-top:10px;font-size:11.5px;color:#7b879c}
+  .toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#0f1c3f;color:#fff;padding:8px 16px;border-radius:999px;font-size:13px;opacity:0;transition:.2s;z-index:99;pointer-events:none}
+  .toast.on{opacity:1}
+  .samplebar .tag{font-size:11px;opacity:.75;margin-right:2px;align-self:center}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">🛡 App 隐私合规自查助手 <small>可点击原型 v1.0 · 假数据</small></div>
+  <div class="spacer"></div>
+  <span class="lbl">切换样例：</span>
+  <div class="samplebar" id="samplebar"></div>
+</div>
+
+<div class="stepper" id="stepper">
+  <div class="step" data-s="0"><span class="n">1</span>上传</div>
+  <div class="step" data-s="1"><span class="n">2</span>分析</div>
+  <div class="step" data-s="2"><span class="n">3</span>结论</div>
+  <div class="step" data-s="3"><span class="n">4</span>证据</div>
+  <div class="step" data-s="4"><span class="n">5</span>报告</div>
+</div>
+
+<main>
+  <!-- ============ P1 上传 ============ -->
+  <section class="page" id="page-0" data-page="0">
+    <div class="card">
+      <h1>查一个 App 的隐私清单：它要了什么，政策里写没写</h1>
+      <p class="lede">只传 APK 就行，工具会自己从安装包里找隐私政策；也可以把你的政策文本贴进来。全程静态分析，不运行 App、不抓包。</p>
+      <div class="banner danger" id="noKeyBanner" style="display:none">
+        <span>⛔</span><div><b>尚未配置模型 API Key</b>（服务端环境变量 <code>MODEL_API_KEY</code> 缺失）。分析按钮已置灰；配置后重启服务即可。当前界面为原型演示。</div>
+      </div>
+      <div class="drop">
+        <div class="file-chip">
+          <div class="file-ico">APK</div>
+          <div>
+            <div class="fname" id="apkName">app-release.apk</div>
+            <div class="small muted" id="apkMeta">包名 · 大小 · sha256 前 12 位（示意）</div>
+          </div>
+        </div>
+        <div>
+          <button class="btn ghost small" onclick="toast('原型：已选择样例 APK（假数据）')">重新选择 APK</button>
+        </div>
+      </div>
+      <div class="row" style="margin-top:16px">
+        <div class="col">
+          <h3 style="margin-top:0">隐私政策来源</h3>
+          <label class="opt"><input type="radio" name="pol" checked><div><b>自动从包内查找</b>（默认）<br><span class="small muted">assets → res/raw → strings → 文件名启发式；找不到时再引导你粘贴</span></div></label>
+          <label class="opt" style="opacity:.55"><input type="radio" name="pol" disabled><div>粘贴政策文本<br><span class="small muted">原型中未启用输入</span></div></label>
+          <label class="opt" style="opacity:.55"><input type="radio" name="pol" disabled><div>上传政策文件（.txt/.md/.html）<br><span class="small muted">原型中未启用输入</span></div></label>
+          <div id="polHint" class="small muted"></div>
+        </div>
+        <div class="col">
+          <h3 style="margin-top:0">业务功能清单 <span class="small muted">（可选，一行一个）</span></h3>
+          <textarea id="features" rows="6" placeholder="例如：&#10;账号登录&#10;拍照/选图&#10;附近门店"></textarea>
+          <div class="small muted" style="margin-top:4px">用于辅助判断“收集是否与业务相关”；不填时只做清单对照。</div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="startBtn" onclick="startAnalysis()">开始分析</button>
+        <button class="btn ghost small" id="keyToggle" onclick="toggleKey()">查看“未配置 Key”的形态</button>
+        <span class="small muted" id="sampleDesc"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ P2 分析中 ============ -->
+  <section class="page" id="page-1" data-page="1">
+    <div class="card">
+      <h1 id="progressTitle">正在分析…</h1>
+      <p class="lede" id="progressSub">全流程静态分析：解析安装包 → 定位政策 → 抽取 → 裁决 → 渲染。实际耗时约 40 秒（P95 ≤60 s）。</p>
+      <div style="display:flex;align-items:center;gap:12px;margin:14px 0 16px">
+        <div class="meter"><i id="bar" style="width:0%"></i></div>
+        <b id="pct" style="width:44px;text-align:right">0%</b>
+      </div>
+      <div id="stages"></div>
+      <div class="small muted" style="margin-top:10px">解析权限与 SDK 清单只是“读出它声明要什么”；是否合规要等规则引擎对完 31 条。原型用定时器模拟进度，非真实计时。</div>
+    </div>
+  </section>
+
+  <!-- ============ P3 结论 ============ -->
+  <section class="page" id="page-2" data-page="2">
+    <div id="resultTop"></div>
+    <div class="kpis" id="kpis"></div>
+    <div class="card">
+      <h2>① 可判定条款 <span class="small muted">5 条 · 规则引擎已给出结论 · 点任意一条看证据 →</span></h2>
+      <div id="aList"></div>
+    </div>
+    <div class="card">
+      <h2>② 线索 <span class="small muted">7 条 · 只提示“有/无线索”，<b>不下结论</b>，需人工或动态检查</span></h2>
+      <div id="bList"></div>
+      <div class="small muted" style="margin-top:8px">线索口径：发现疑似迹象但静态证据不足以认定，绝不升格为“违规”。</div>
+    </div>
+    <div class="card">
+      <h2>③ 本工具不检查的条款 <span class="small muted">19 条 · 需运行 App、抓包或人工判断</span></h2>
+      <p class="small muted" style="margin:0 0 4px">看到“没查出问题”不等于“这个 App 没问题”——以下 19 项本工具不检查，报告首页也会写明。</p>
+      <details class="fold"><summary>展开 19 项不覆盖清单</summary><div class="cgrid" id="cGrid"></div></details>
+    </div>
+    <div class="actions">
+      <button class="btn primary" onclick="goReport()">生成并查看报告（HTML / MD）</button>
+      <button class="btn ghost small" onclick="go(0)">换一个 App 再查</button>
+      <span class="small muted">同一份结果，两种读法：普通用户看摘要，开发者看整改清单。</span>
+    </div>
+  </section>
+
+  <!-- ============ P5 报告 ============ -->
+  <section class="page" id="page-4" data-page="4">
+    <div id="repBanner"></div>
+    <div class="card" style="padding:16px 20px">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <h2 style="margin:0;flex:1">报告预览 <span class="small muted">· 模板 report-1.0 · 同一模板输出 HTML 与 Markdown</span></h2>
+        <button class="btn primary small" onclick="downloadReport('html')">下载 HTML</button>
+        <button class="btn ghost small" onclick="downloadReport('md')">下载 Markdown</button>
+        <button class="btn ghost small" onclick="go(2)">← 回到结论</button>
+      </div>
+    </div>
+    <div class="report" id="reportBody"></div>
+  </section>
+</main>
+
+<!-- ============ P4 证据详情（抽屉） ============ -->
+<div class="drawer" id="drawer">
+  <div class="panel" id="drawerPanel"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   数据层：4 个样例（与《样本矩阵》对应；S07b 变体本次原型未画）
+   ============================================================ */
+const A_DEFS = [
+  ['1-01','隐私政策缺失（未公开收集使用规则）','compliant'],
+  ['2-01','申请权限未在政策中声明','compliant'],
+  ['2-04','收集使用目的、方式未写明','compliant'],
+  ['3-09','未明示征得同意的表述','compliant'],
+  ['5-01','未完整告知第三方共享（第三方 SDK）','compliant'],
+];
+const B_DEFS = [
+  ['1-03','账号注销渠道未在政策中说明'],
+  ['1-04','撤回同意方式未说明'],
+  ['2-05','启动即申请多项权限'],
+  ['2-06','超范围收集线索'],
+  ['3-04','第三方 SDK 行为线索'],
+  ['4-02','误导性授权提示'],
+  ['6-02','投诉举报渠道线索'],
+];
+const C_DEFS = [
+  ['1-02','政策中未逐项列明收集规则','需人工核查'],
+  ['1-05','更新/生效日期与可读性','需人工核查'],
+  ['2-02','捆绑方式要求用户同意','需动态测试'],
+  ['2-03','收集与业务无关的信息','需动态测试'],
+  ['3-01','未经同意收集位置信息','需动态测试'],
+  ['3-02','未经同意收集通讯录/短信','需动态测试'],
+  ['3-03','未经同意收集相册/文件','需动态测试'],
+  ['3-05','后台静默收集','需动态测试'],
+  ['3-06','第三方 SDK 私自收集','需抓包 / 审 SDK 行为'],
+  ['3-07','超频、超范围收集','需动态测试'],
+  ['4-01','奖励诱导提供个人信息','需动态测试'],
+  ['4-03','拒绝授权后频繁弹窗','需动态测试'],
+  ['4-04','不授权就退出（强制授权）','需动态测试'],
+  ['5-02','未经同意向第三方提供','需抓包'],
+  ['5-03','向第三方提供未做匿名化','需动态测试'],
+  ['5-04','跨境传输未告知','需人工核查'],
+  ['6-01','账号注销难','需动态测试'],
+  ['6-03','投诉举报处理超期','需动态测试'],
+  ['6-04','未响应用户更正/删除请求','需动态测试'],
+];
+const A_PASS_TEXT = {
+  '1-01':'已在安装包内找到隐私政策文本。',
+  '2-01':'政策写明的收集范围覆盖了清单里声明申请的权限。',
+  '2-04':'政策已说明收集使用的目的与方式，未发现模糊表述。',
+  '3-09':'政策在收集前告知并征得同意的表述清晰。',
+  '5-01':'政策已列明第三方 SDK 的类别与用途。',
+};
+const SUBJECT_CN = {
+  'device_id':'设备标识', 'usage_behavior':'使用行为', 'installed_apps':'应用列表',
+  'READ_CONTACTS':'通讯录', 'CAMERA':'相机', 'READ_MEDIA_IMAGES':'相册', 'ACCESS_FINE_LOCATION':'位置',
+  'ACCESS_NETWORK_STATE':'网络状态', 'INTERNET':'网络访问', 'READ_PHONE_STATE':'电话状态', 'VIBRATE':'振动'
+};
+const VERDICT_CN = {
+  violation:'不一致', compliant:'一致', undetermined:'无法判定',
+  clue_absent:'暂无线索', clue_present:'有线索 · 待人工核查', not_covered:'不检查'
+};
+
+const SAMPLES = {
+  S01: {
+    name:'S01 合规', short:'S01 合规', apk:'weather-lite-release.apk',
+    meta:'com.example.weatherlite · 8.4 MB · sha256 3a7f…c1e2（示意）',
+    desc:'主打“没查出问题”的常态：5 项可判定条款全部一致，政策里写明了权限用途与统计 SDK。',
+    policySource:'assets/privacy_policy.html', found:true,
+    perms:['INTERNET','ACCESS_NETWORK_STATE','CAMERA','READ_MEDIA_IMAGES','ACCESS_FINE_LOCATION'],
+    sdks:[{label:'统计分析', ids:['com.umeng.analytics']}],
+    features:'天气查询\n拍照换背景\n附近门店',
+    overrides:{},
+    bOverrides:{},
+    ev:{
+      '2-01':[
+        {subject:'CAMERA',declared:true,quote:'用于拍摄头像与反馈图片',cs:120,ce:134},
+        {subject:'READ_MEDIA_IMAGES',declared:true,quote:'用于从相册选择图片',cs:140,ce:156},
+        {subject:'ACCESS_FINE_LOCATION',declared:true,quote:'用于展示附近门店',cs:160,ce:176}
+      ],
+      '5-01':[{subject:'统计分析（com.umeng.analytics）',declared:true,quote:'我们接入统计分析 SDK，用于统计使用情况、改进产品',cs:980,ce:1008}],
+      '3-09':[{subject:'同意表述',declared:true,quote:'在收集您的个人信息前，我们会征得您的同意',cs:300,ce:328}]
+    },
+    plain:{
+      headline:'这个 App 声明申请 5 项权限、用了 1 类第三方 SDK；在“它要什么”和“政策怎么写”之间，没有发现对不上的地方。',
+      points:['政策写明了相机、相册、位置的使用用途。','政策提到了接入统计分析 SDK。'],
+      boundary:'本工具不运行 App、不抓包，31 项检查里有 19 项它不检查（例如是否强制索权、是否超范围收集）。'
+    }
+  },
+  S02: {
+    name:'S02 权限未声明', short:'S02 权限未声明', apk:'news-reader-release.apk',
+    meta:'com.example.newsreader · 12.1 MB · sha256 9b2d…77aa（示意）',
+    desc:'主打“政策漏写了一项权限”：清单申请了通讯录（READ_CONTACTS），政策里只写了相机、相册、位置。',
+    policySource:'assets/privacy_policy.html', found:true,
+    perms:['INTERNET','ACCESS_NETWORK_STATE','CAMERA','READ_MEDIA_IMAGES','ACCESS_FINE_LOCATION','READ_CONTACTS'],
+    sdks:[{label:'统计分析', ids:['com.umeng.analytics']}],
+    features:'看新闻\n拍照报料\n附近频道',
+    overrides:{
+      '2-01':{verdict:'violation',reason:'UNDECLARED_SUBJECT',conf:0.91,
+        display:'政策没有提到通讯录权限（READ_CONTACTS），但清单显示会申请。'}
+    },
+    bOverrides:{
+      '1-03':{verdict:'clue_present',reason:'CLUE_NO_ACCOUNT_DELETION',conf:0.62,
+        display:'政策全文未出现“注销账号”相关表述（线索，待人工核查）。'}
+    },
+    ev:{
+      '2-01':[
+        {subject:'CAMERA',declared:true,quote:'用于拍摄头像与反馈图片',cs:120,ce:134},
+        {subject:'READ_CONTACTS',declared:false,quote:'',cs:null,ce:null},
+        {subject:'您无需提供通讯录权限，也可使用基础功能',declared:false,excluded:true,exclude_reason:'否定句（不构成“已声明收集”）',quote:'您无需提供通讯录权限，也可使用基础功能',cs:612,ce:634}
+      ],
+      '5-01':[{subject:'统计分析（com.umeng.analytics）',declared:true,quote:'我们接入统计分析 SDK，用于统计使用情况、改进产品',cs:980,ce:1008}],
+      '3-09':[{subject:'同意表述',declared:true,quote:'在收集您的个人信息前，我们会征得您的同意',cs:300,ce:328}]
+    },
+    plain:{
+      headline:'这个 App 声明申请 6 项权限；其中 1 项——通讯录——隐私政策里没有写。',
+      points:['政策写了相机、相册、位置的用途，但通篇没有提到通讯录权限。','政策里没有提到注销账号的渠道（这是一条线索，需人工核对）。'],
+      boundary:'本工具不运行 App、不抓包，31 项检查里有 19 项它不检查；另有 1 条线索待人工核查。'
+    }
+  },
+  S05: {
+    name:'S05 共享章节缺失 ★主打', short:'★ S05 共享章节缺失', apk:'shopmate-release.apk',
+    meta:'com.example.shopmate · 23.7 MB · sha256 c41e…09f3（示意）',
+    desc:'主打“政策缺了第三方共享章节”：包内是统计 + 广告两类共 3 个 SDK，政策对收集写得清楚，对共享只字未提。',
+    policySource:'assets/privacy_policy.txt', found:true,
+    perms:['INTERNET','ACCESS_NETWORK_STATE','CAMERA','READ_MEDIA_IMAGES','ACCESS_FINE_LOCATION','VIBRATE'],
+    sdks:[{label:'统计分析', ids:['com.umeng.analytics']},{label:'广告投放', ids:['com.qq.e.ads','com.bytedance.sdk.openadsdk']}],
+    features:'商品浏览\n拍照搜同款\n附近门店\n订单推送',
+    overrides:{
+      '5-01':{verdict:'violation',reason:'DECLARATION_MISSING',conf:0.93,
+        display:'政策没有“第三方共享”章节，但清单显示接入 2 类共 3 个 SDK 包。',
+        missing:[
+          {category_id:'analytics',category_label:'统计分析',packages:['com.umeng.analytics'],required_subjects:['device_id','usage_behavior'],gap_kind:'no_sharing_section'},
+          {category_id:'ads',category_label:'广告投放',packages:['com.qq.e.ads','com.bytedance.sdk.openadsdk'],required_subjects:['device_id','installed_apps'],gap_kind:'no_sharing_section'}
+        ]}
+    },
+    bOverrides:{},
+    ev:{
+      '2-01':[
+        {subject:'device_id',declared:true,quote:'收集设备标识，用于改进产品',cs:210,ce:230},
+        {subject:'usage_behavior',declared:true,quote:'收集使用行为，用于统计分析',cs:240,ce:262}
+      ],
+      '5-01':[
+        {subject:'device_id',declared:true,quote:'收集设备标识，用于改进产品',cs:210,ce:230},
+        {subject:'usage_behavior',declared:true,quote:'收集使用行为，用于统计分析',cs:240,ce:262},
+        {subject:'概括句未列明 SDK 类别（被排除）',declared:false,excluded:true,exclude_reason:'概括句，不构成“已列明类别”',quote:'关于与第三方的合作，详见后续更新',cs:1500,ce:1525}
+      ],
+      '3-09':[{subject:'同意表述',declared:true,quote:'我们会另行征得您的同意',cs:330,ce:350}]
+    },
+    plain:{
+      headline:'这个 App 接入 2 类共 3 个第三方 SDK；隐私政策里没有说明会把信息交给第三方。',
+      points:['收集清单本身写清楚了：设备标识、使用行为用于改进产品与统计分析。','但政策缺了“第三方共享”这一节——统计分析、广告投放两类 SDK 一个都没提。'],
+      boundary:'本工具不运行 App、不抓包，31 项检查里有 19 项它不检查。最终是否违规以监管部门认定为准。'
+    }
+  },
+  S07: {
+    name:'S07 无政策', short:'S07 无政策', apk:'legacy-tool-release.apk',
+    meta:'com.example.legacytool · 4.9 MB · sha256 e88c…5b10（示意）',
+    desc:'主打“包里根本找不到隐私政策，也没有链接”：只有 1-01 能下结论，其余条款全部“无法判定”。',
+    policySource:'未找到（assets / res/raw / strings 均无，且无政策 URL）', found:false,
+    perms:['INTERNET','ACCESS_NETWORK_STATE','CAMERA','READ_MEDIA_IMAGES','ACCESS_FINE_LOCATION'],
+    sdks:[{label:'统计分析', ids:['com.umeng.analytics']}],
+    features:'扫码\n手电筒\n计算器',
+    overrides:{
+      '1-01':{verdict:'violation',reason:'NO_POLICY_IN_PACKAGE',conf:0.95,
+        display:'安装包内未找到隐私政策文本，也未发现政策链接。'}
+    },
+    allOtherUndetermined:true,
+    bOverrides:{},
+    ev:{
+      '1-01':[{subject:'扫描范围：assets/ · res/raw/ · resources.arsc · strings.xml',declared:false,quote:'（均未发现隐私政策文本或政策链接）',cs:null,ce:null}]
+    },
+    plain:{
+      headline:'这个 App 的安装包里没有找到隐私政策，也没有找到政策链接；本次只能确认这一点，其余查不了。',
+      points:['政策文本缺失，所以另外 4 项可判定内容与 7 条线索都“无法判定”。','它声明申请了 5 项权限、代码里出现 1 类第三方 SDK——但有没有告知、告知了什么，无从对照。'],
+      boundary:'本工具不运行 App、不抓包，31 项检查里有 19 项它不检查；没有政策文本不代表一定违规，但属于需要开发者说明的情况。'
+    }
+  }
+};
+
+/* ============================================================
+   计算层：从样例生成 31 条结果 + 清单
+   ============================================================ */
+function buildModel(key){
+  const s = SAMPLES[key];
+  const base = JSON.parse(JSON.stringify(s));
+  base.key = key;
+  const results = [];
+  A_DEFS.forEach(([id,title])=>{
+    const o = base.overrides[id] || {};
+    results.push({
+      clause_id:id, clause_class:'A', title:title,
+      verdict:o.verdict || (base.allOtherUndetermined && id!=='1-01' ? 'undetermined' : 'compliant'),
+      reason:o.reason || (base.allOtherUndetermined && id!=='1-01' ? 'TEXT_ABSENT' : null),
+      conf:o.conf !== undefined ? o.conf : null,
+      display:o.display || (base.allOtherUndetermined && id!=='1-01' ? '没有政策文本，无法判定。' : A_PASS_TEXT[id]),
+      missing:o.missing || []
+    });
+  });
+  B_DEFS.forEach(([id,title])=>{
+    const o = base.bOverrides[id] || {};
+    let verdict = o.verdict || 'clue_absent';
+    let display = o.display || '未发现相关线索（线索口径，不代表合规结论）。';
+    if(base.allOtherUndetermined){ verdict='undetermined'; display='无法判定（无政策文本）。'; }
+    results.push({clause_id:id,clause_class:'B',title:title,verdict:verdict,reason:o.reason||null,conf:o.conf!==undefined?o.conf:null,display:display,missing:[]});
+  });
+  C_DEFS.forEach(([id,title,why])=>{
+    results.push({clause_id:id,clause_class:'C',title:title,verdict:'not_covered',reason:'REQUIRES_DYNAMIC_OR_MANUAL',conf:null,display:'本工具不检查：'+why,missing:[],why:why});
+  });
+  base.results = results;
+  const cnt = {violation:0,compliant:0,undetermined:0,clue_absent:0,clue_present:0,clue_undetermined:0,not_covered:0};
+  results.forEach(r=>{
+    if(r.clause_class==='C'){cnt.not_covered++;return;}
+    if(r.clause_class==='B' && r.verdict==='undetermined'){cnt.clue_undetermined++;return;}
+    if(cnt[r.verdict]!==undefined) cnt[r.verdict]++;
+  });
+  base.cnt = cnt;
+  base.totalSdkPkgs = base.sdks.reduce((n,g)=>n+g.ids.length,0);
+  return base;
+}
+let S = null;           // 当前样例 model
+let currentPage = 0;
+let keyMissing = false;
+let timer = null;
+
+/* ============================================================
+   工具
+   ============================================================ */
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function subjCN(x){return SUBJECT_CN[x] ? SUBJECT_CN[x]+'（'+x+'）' : x}
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),1600)}
+function copyText(txt){
+  if(navigator.clipboard && window.isSecureContext){ navigator.clipboard.writeText(txt).then(()=>toast('已复制整改句'),()=>fallbackCopy(txt)); }
+  else fallbackCopy(txt);
+}
+function fallbackCopy(txt){
+  const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy');toast('已复制整改句')}catch(e){toast('复制失败，请手动选择')}
+  document.body.removeChild(ta);
+}
+
+/* ============================================================
+   顶栏样例切换 + 步骤条
+   ============================================================ */
+function renderSampleBar(){
+  const bar=$('samplebar');
+  bar.innerHTML = Object.keys(SAMPLES).map(k=>'<button data-k="'+k+'" onclick="pickSample(\''+k+'\')">'+esc(SAMPLES[k].short)+'</button>').join('');
+  highlightSample();
+}
+function highlightSample(){
+  document.querySelectorAll('#samplebar button').forEach(b=>b.classList.toggle('on', S && b.dataset.k===S.key));
+}
+function pickSample(k){
+  if(timer){clearInterval(timer);timer=null;}
+  S = buildModel(k);
+  renderUpload();
+  go(0);
+}
+function go(n){
+  currentPage = n;
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on', +p.dataset.page===n));
+  // 页面只有 0,1,2,4；第 4 步“证据”是抽屉，不占页面
+  document.querySelectorAll('.step').forEach(el=>{
+    const s = +el.dataset.s;
+    el.classList.toggle('on', s===n);
+    el.classList.toggle('done', s<n);
+  });
+  window.scrollTo({top:0,behavior:'smooth'});
+  if(n===2) renderResult();
+  if(n===4) renderReport();
+}
+document.querySelectorAll('.step').forEach(el=>{
+  el.addEventListener('click',()=>{
+    const s=+el.dataset.s;
+    if(!S) return;
+    if(s===0) go(0);
+    else if(s===1) startAnalysis();
+    else if(s===2||s===3) go(2);
+    else if(s===4) goReport();
+  });
+});
+
+/* ============================================================
+   P1 上传
+   ============================================================ */
+function renderUpload(){
+  $('apkName').textContent = S.apk;
+  $('apkMeta').textContent = S.meta;
+  $('features').value = S.features;
+  $('sampleDesc').textContent = '当前样例：' + S.name + ' —— ' + S.desc;
+  $('polHint').innerHTML = '当前样例的包内定位结果：<b>' + esc(S.policySource) + '</b>' + (S.found ? '' : '（未找到 → 1-01 由规则直接判定，其余条款“无法判定”）');
+}
+function toggleKey(){
+  keyMissing = !keyMissing;
+  $('noKeyBanner').style.display = keyMissing ? 'flex' : 'none';
+  $('startBtn').disabled = keyMissing;
+  $('keyToggle').textContent = keyMissing ? '隐藏“未配置 Key”形态' : '查看“未配置 Key”的形态';
+}
+function startAnalysis(){
+  if(keyMissing){toast('请先配置模型 API Key');return;}
+  go(1);
+  runProgress();
+}
+
+/* ============================================================
+   P2 进度（模拟）
+   ============================================================ */
+function runProgress(){
+  const stages = [
+    ['解析安装包（androguard）','权限 / SDK / components / 包内政策定位'],
+    ['抽取 12 条 × 3 次投票','条款语义抽取（模型只产证据）'],
+    ['四道校验','Schema · 原文定位 · 否定句过滤 · 三次一致'],
+    ['规则引擎裁决 31 条','纯函数 · 引用判定表 v1.1'],
+    ['渲染结论与报告','通俗摘要 + 整改清单']
+  ];
+  $('progressTitle').textContent = '正在分析：' + S.apk;
+  renderStages(stages, -1);
+  let p = 0;
+  $('bar').style.width='0%'; $('pct').textContent='0%';
+  if(timer) clearInterval(timer);
+  timer = setInterval(()=>{
+    p += (p<40?5:(p<80?3.5:2.2));
+    if(p>100) p=100;
+    $('bar').style.width=p+'%';
+    $('pct').textContent=Math.round(p)+'%';
+    const idx = p<20?0 : p<52?1 : p<70?2 : p<88?3 : 4;
+    renderStages(stages, idx);
+    if(p>=100){
+      clearInterval(timer); timer=null;
+      $('progressTitle').textContent='分析完成';
+      setTimeout(()=>{ if(currentPage===1) go(2); }, 350);
+    }
+  }, 320);
+}
+function renderStages(stages, active){
+  $('stages').innerHTML = stages.map((st,i)=>{
+    let cls = i<active?'ok':(i===active?'doing':'');
+    const icon = i<active?'✓':(i===active?'<span class="spin"></span>':'<span class="dot"></span>');
+    return '<div class="stage '+cls+'">'+icon+'<div style="flex:1"><b>'+st[0]+'</b><div class="small muted" style="font-weight:400">'+st[1]+'</div></div></div>';
+  }).join('');
+}
+
+/* ============================================================
+   P3 结论
+   ============================================================ */
+function badge(verdict,text){
+  return '<span class="pill v-'+verdict+'">'+esc(text||VERDICT_CN[verdict]||verdict)+'</span>';
+}
+function renderResult(){
+  const c=S.cnt;
+  const violations = S.results.filter(r=>r.verdict==='violation');
+  let top='';
+  if(!S.found){
+    top += '<div class="banner warn"><span>⚠️</span><div><b>没有找到隐私政策文本。</b>本次只对“是否公开了收集使用规则”（1-01）给出结论；其余可判定条款与线索全部为“无法判定”。你可以把政策文本粘贴进来重跑。</div></div>';
+  }
+  if(!violations.length && S.found){
+    top += '<div class="banner info"><span>✅</span><div><b>在静态清单与政策文本这一面，未发现不一致。</b>这不等于“这个 App 没有问题”——下面 19 项本工具不检查。</div></div>';
+  }
+  $('resultTop').innerHTML = top;
+
+  $('kpis').innerHTML = [
+    ['bad', c.violation, '不一致（静态结论）'],
+    ['ok', c.compliant, '一致'],
+    ['warn', c.undetermined + (c.clue_undetermined||0), '无法判定'],
+    ['clue', c.clue_present, '线索 · 待人工核查'],
+    ['mute', c.not_covered, '本工具不检查']
+  ].map(k=>'<div class="kpi '+k[0]+'"><b>'+k[1]+'</b><span>'+k[2]+'</span></div>').join('');
+
+  // 双读者
+  const plain = S.plain;
+  let devHtml='';
+  if(violations.length){
+    devHtml = '<div class="dev"><div class="who">🧑‍💻 给开发者：你需要改的地方（' + violations.length + ' 条）</div>' +
+      violations.map(v=>{
+        let h='<div><b>'+esc(v.clause_id)+' '+esc(v.title)+'</b> <span class="small muted">· 原因码 '+esc(v.reason)+'</span><div class="small" style="margin-top:2px">'+esc(v.display)+'</div>';
+        h += '<div class="small" style="margin-top:6px"><a href="javascript:openDetail(\''+v.clause_id+'\')">查看证据与整改句 →</a></div></div>';
+        return h;
+      }).join('') + '</div>';
+  } else {
+    devHtml = '<div class="dev"><div class="who">🧑‍💻 给开发者：待办</div><div>本次静态清单对照没有需要整改的条款。'+(S.found?'':'（没有政策文本，建议先提供隐私政策。）')+'</div></div>';
+  }
+  const reader =
+    '<div class="reader"><div class="who"><span class="ico">👤</span>给普通用户：一句话看懂</div>' +
+    '<h3 class="headline">'+esc(plain.headline)+'</h3>' +
+    '<ul>'+plain.points.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>' +
+    '<div class="boundary">'+esc(plain.boundary)+'</div></div>';
+  let readerHost = document.getElementById('readerHost');
+  if(!readerHost){
+    readerHost = document.createElement('div'); readerHost.id='readerHost';
+    $('resultTop').after(readerHost);
+  }
+  let devHost = document.getElementById('devHost');
+  if(!devHost){
+    devHost = document.createElement('div'); devHost.id='devHost';
+    readerHost.after(devHost);
+  }
+  readerHost.innerHTML = reader;
+  devHost.innerHTML = devHtml;
+
+  // A 类
+  const aItems = S.results.filter(r=>r.clause_class==='A');
+  $('aList').innerHTML = aItems.map(r=>{
+    const conf = r.conf!=null ? ' <span class="small muted">置信度 '+r.conf.toFixed(2)+'</span>' : '';
+    return '<div class="clause click" onclick="openDetail(\''+r.clause_id+'\')">'+
+      '<div><div><span class="cid">'+r.clause_id+'</span><span class="title">'+esc(r.title)+'</span> '+badge(r.verdict)+conf+'</div>'+
+      '<div class="why">'+esc(r.display)+'</div></div>'+
+      '<div class="right"><span class="small" style="color:var(--brand-ink)">证据详情 →</span>'+(r.missing.length?'<span class="small muted">含 '+r.missing.length+' 类 SDK 整改句</span>':'')+'</div></div>';
+  }).join('');
+
+  // B 类
+  const bItems = S.results.filter(r=>r.clause_class==='B');
+  $('bList').innerHTML = bItems.map(r=>{
+    return '<div class="clause"><div><div><span class="cid">'+r.clause_id+'</span><span class="title">'+esc(r.title)+'</span> '+badge(r.verdict)+'</div>'+
+      '<div class="why">'+esc(r.display)+'</div></div></div>';
+  }).join('');
+
+  // C 类
+  $('cGrid').innerHTML = S.results.filter(r=>r.clause_class==='C').map(r=>'<div class="citem"><b>'+r.clause_id+'</b>'+esc(r.title)+'<div class="small muted">不检查原因：'+esc(r.why)+'</div></div>').join('');
+
+  highlightSample();
+}
+
+/* ============================================================
+   P4 证据详情
+   ============================================================ */
+function genericEvidence(r){
+  if(r.clause_class==='B'){
+    return [{subject:'线索检查',declared:false,quote:'（线索类不引用原文作为结论证据）',cs:null,ce:null,excluded:false,exclude_reason:null}];
+  }
+  if(r.verdict==='compliant'){
+    return [{subject:'政策对应章节',declared:true,quote:'（示意引用）政策已就本条作出说明。',cs:null,ce:null,excluded:false,exclude_reason:null}];
+  }
+  if(r.verdict==='undetermined'){
+    return [{subject:'判定受限',declared:false,quote:'（无可用有效证据）',cs:null,ce:null,excluded:false,exclude_reason:null}];
+  }
+  return [];
+}
+function evList(clauseId){
+  let list = (S.ev && S.ev[clauseId]) ? S.ev[clauseId].map(e=>({...e})) : null;
+  if(!list){ const r=S.results.find(x=>x.clause_id===clauseId); list = r ? genericEvidence(r) : []; }
+  return list;
+}
+function remediationSentence(m){
+  return '建议在隐私政策【第三方共享】章节补充：我们接入' + m.category_label + '类 SDK（' + m.packages.join('、') + '），为' + m.category_label + '相关功能会收集' + m.required_subjects.map(subjCN).join('、') + '；具体用途以 SDK 官方说明为准。';
+}
+function openDetail(clauseId){
+  const r = S.results.find(x=>x.clause_id===clauseId);
+  if(!r) return;
+  const evs = evList(clauseId);
+  const active = evs.filter(e=>!e.excluded);
+  const excluded = evs.filter(e=>e.excluded);
+  document.querySelectorAll('.step').forEach(el=>{ if(el.dataset.s==='3'){ el.classList.add('on'); } });
+  let h='';
+  h += '<div class="head"><div><div class="small muted">证据详情 · '+esc(S.name)+'</div><h1 style="font-size:19px;margin:2px 0 4px"><span class="cid" style="font-size:13px">'+r.clause_id+'</span>'+esc(r.title)+'</h1><div>'+badge(r.verdict)+(r.conf!=null?' <span class="small muted">置信度 '+r.conf.toFixed(2)+'（规则因子 1.00 / 1.00 / 1.00）</span>':'')+'</div></div><button class="x" onclick="closeDetail()">✕</button></div>';
+  h += '<div class="banner info" style="margin-top:10px"><span>📌</span><div>'+esc(r.display)+(r.reason?'<div class="small" style="margin-top:2px">原因码：<code>'+esc(r.reason)+'</code></div>':'')+'</div></div>';
+
+  if(r.clause_class==='A' && r.verdict==='violation'){
+    h += '<h3>为什么这样判</h3><div class="small">'+explainRule(r)+'</div>';
+  }
+
+  h += '<h3>清单证据（来自 APK 静态解析）</h3>';
+  h += '<div class="ev"><div class="subj">声明申请的权限（'+S.perms.length+' 项）</div><div class="meta">'+S.perms.map(p=>'<span class="pill" style="background:#eef2fa;color:#334155;margin:2px 3px 2px 0">'+esc(p)+'</span>').join('')+'</div></div>';
+  h += '<div class="ev"><div class="subj">命中的第三方 SDK（'+S.sdks.length+' 类 / '+S.totalSdkPkgs+' 个包）</div><div class="meta">'+S.sdks.map(g=>'<span class="pill" style="background:#f3e8ff;color:#6d28d9;margin:2px 3px 2px 0">'+esc(g.label)+'：'+esc(g.ids.join('、'))+'</span>').join('')+'</div></div>';
+
+  h += '<h3>政策原文引用（'+active.length+' 条有效）</h3>';
+  if(!active.length){ h += '<div class="small muted">没有有效引用。</div>'; }
+  active.forEach(e=>{
+    const pos = (e.cs!=null && e.ce!=null) ? '字符区间 ['+e.cs+', '+e.ce+')' : '无字符区间（清单证据或示意）';
+    h += '<div class="ev"><div class="subj">'+esc(subjCN(e.subject))+' '+(e.declared?'<span class="pill v-compliant">已声明</span>':'<span class="pill v-violation">未声明</span>')+'</div>'+(e.quote?'<div class="quote">“'+esc(e.quote)+'”</div>':'<div class="small muted" style="margin-top:4px">（政策文本中未找到对应表述）</div>')+'<div class="meta">'+pos+(e.conf!=null?' · 置信度 '+Number(e.conf).toFixed(2):'')+'</div></div>';
+  });
+  if(excluded.length){
+    h += '<details class="fold"><summary>被排除的引用（'+excluded.length+'）——为什么不算“已声明”</summary>';
+    excluded.forEach(e=>{
+      h += '<div class="ev excluded" style="margin-top:8px"><div class="subj">'+esc(e.subject)+' <span class="pill" style="background:#f1f5f9;color:#475569">已排除</span></div><div class="quote">“'+esc(e.quote)+'”</div><div class="meta">排除原因：'+esc(e.exclude_reason)+'</div></div>';
+    });
+    h += '</details>';
+  }
+
+  if(r.missing && r.missing.length){
+    h += '<h3>整改建议（模板拼装，非模型自由生成）</h3>';
+    r.missing.forEach((m,i)=>{
+      const sent = remediationSentence(m);
+      h += '<div class="rem"><div class="small"><b>'+esc(m.category_label)+'</b> · 包：'+esc(m.packages.join('、'))+' · 缺口：'+esc(gapCN(m.gap_kind))+'</div>'+
+           '<div class="small muted" style="margin-top:4px">需声明的主体：'+m.required_subjects.map(subjCN).join('、')+'</div>'+
+           '<code id="rem-'+i+'">'+esc(sent)+'</code>'+
+           '<button class="btn ghost small" onclick="copyText(document.getElementById(\'rem-'+i+'\').textContent)">复制这句话</button></div>';
+    });
+  } else if(r.verdict==='violation'){
+    h += '<h3>整改建议</h3><div class="rem"><div class="small">'+esc(remediationPlain(r))+'</div></div>';
+  }
+
+  if(r.clause_class==='B'){
+    h += '<div class="banner warn" style="margin-top:14px"><span>🔎</span><div>这是一条<b>线索</b>，不是结论。是否构成问题需要人工核查或动态测试（真机运行 / 抓包）。</div></div>';
+  }
+  if(r.clause_class==='C'){
+    h += '<div class="banner warn" style="margin-top:14px"><span>🚫</span><div>本条不在本工具的检查范围内：'+esc(r.why)+'。本工具只做静态清单与政策文本的对照。</div></div>';
+  }
+  $('drawerPanel').innerHTML = h;
+  $('drawer').classList.add('on');
+  document.querySelectorAll('.step').forEach(el=>{ el.classList.toggle('done', +el.dataset.s<3); el.classList.toggle('on', +el.dataset.s===3); });
+}
+function gapCN(g){return g==='no_sharing_section'?'政策缺“第三方共享”章节':(g==='category_absent'?'政策未提及该类别 SDK':'政策提及该类别但缺主体');}
+function explainRule(r){
+  if(r.clause_id==='1-01'){
+    if(r.verdict==='violation') return '规则（判定表 §2.1）：政策定位结果为“包内无文本、无链接、未加固（static_completeness=complete）”→ <code>violation / NO_POLICY_IN_PACKAGE</code>。该条不调模型。';
+    return '规则（判定表 §2.1）：在包内定位到政策文本 → 进入内容检查，未发现“仅口号/目录”等缺陷 → <code>compliant</code>。';
+  }
+  if(r.clause_id==='2-01'){
+    if(r.verdict==='violation') return '规则（判定表 §2.2）：清单中声明申请的 <code>READ_CONTACTS</code> 在政策有效证据中 <code>declared=false</code>（“无需通讯录权限”属否定句，已排除）→ <code>violation / UNDECLARED_SUBJECT</code>。';
+    return '规则（判定表 §2.2）：清单中声明申请的每项权限，都在政策有效证据中 <code>declared=true</code> → <code>compliant</code>。';
+  }
+  if(r.clause_id==='5-01'){
+    if(r.verdict==='violation') return '规则（判定表 §2.5）：词典命中 2 类 SDK，但政策没有“第三方共享/委托处理”章节的有效声明（概括句不构成列明）→ <code>violation / DECLARATION_MISSING</code>，<code>missing_categories</code> 附类别清单，报告层按模板拼整改句。';
+    return '规则（判定表 §2.5）：命中的 SDK 类别均在政策共享章节中被列明类别与用途 → <code>compliant</code>。';
+  }
+  if(r.clause_id==='3-09'){
+    return '规则（判定表 §2.3）：政策存在收集前告知并征得同意的有效表述 → <code>compliant</code>；缺失时 <code>violation / NO_CONSENT_STATEMENT</code>。';
+  }
+  return '规则（判定表 §2.2）：政策对收集使用目的、方式有明确表述，未发现模糊句 → <code>compliant</code>。';
+}
+function remediationPlain(r){
+  if(r.clause_id==='2-01') return '建议在隐私政策“我们如何收集和使用您的个人信息”一节补充：为向您提供通讯录相关功能，我们会申请通讯录权限（READ_CONTACTS），用于……（请按实际业务填写用途，并说明不提供时的影响）。';
+  if(r.clause_id==='1-01') return '建议在 App 首次运行前，于安装包 assets/ 或应用内显著位置提供完整隐私政策文本，并在政策中写明名称、版本、更新日期与开发者联系方式；同时说明收集使用规则。';
+  return '请按条款 '+r.clause_id+' 对应的整改口径补充政策表述（详见报告模板 §4）。';
+}
+function closeDetail(){
+  $('drawer').classList.remove('on');
+  if(currentPage===2){
+    document.querySelectorAll('.step').forEach(el=>{ el.classList.toggle('done', +el.dataset.s<2); el.classList.toggle('on', +el.dataset.s===2); });
+  }
+}
+$('drawer').addEventListener('click',e=>{ if(e.target.id==='drawer') closeDetail(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeDetail(); });
+
+/* ============================================================
+   P5 报告
+   ============================================================ */
+function goReport(){ go(4); }
+function reportHTML(){
+  const c=S.cnt;
+  const violations = S.results.filter(r=>r.verdict==='violation');
+  const A = S.results.filter(r=>r.clause_class==='A');
+  const B = S.results.filter(r=>r.clause_class==='B');
+  const C = S.results.filter(r=>r.clause_class==='C');
+  let h='';
+  h += '<div class="rhead"><h1>App 隐私合规自查报告</h1><div class="small muted">对象：'+esc(S.apk)+'（'+esc(S.meta)+'）<br>政策来源：'+esc(S.policySource)+'　·　模板 report-1.0　·　rule_version clauseengine-1.1　·　prompt_version prompts-1.0</div></div>';
+  h += '<div class="banner info"><span>ℹ️</span><div>本报告是静态清单与政策文本的对照结果，<b>不运行 App、不抓包</b>；31 项检查中只对 5 项给出结论、7 项给线索，<b>19 项不检查</b>。结论以监管部门认定为准。</div></div>';
+  if(!S.found){ h += '<div class="banner warn"><span>⚠️</span><div>未找到隐私政策文本，多数条款“无法判定”。</div></div>'; }
+
+  h += '<div class="rsec"><h2>一、给普通用户：一句话看懂</h2>';
+  h += '<h3 style="margin:4px 0 4px;font-size:15px">'+esc(S.plain.headline)+'</h3><ul style="margin:4px 0 6px;padding-left:20px;font-size:13.5px">'+S.plain.points.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>';
+  h += '<div class="small muted">'+esc(S.plain.boundary)+'</div></div>';
+
+  h += '<div class="rsec"><h2>二、覆盖率</h2><table><tr><th>可判定（A 类）</th><th>线索（B 类）</th><th>不覆盖（C 类）</th></tr><tr><td>5 条：不一致 '+c.violation+' · 一致 '+c.compliant+' · 无法判定 '+c.undetermined+'</td><td>7 条：有线索 '+c.clue_present+' · 暂无线索 '+c.clue_absent+' · 无法判定 '+(c.clue_undetermined||0)+'</td><td>'+c.not_covered+' 条（需动态测试或人工核查）</td></tr></table></div>';
+
+  h += '<div class="rsec"><h2>三、清单概况</h2><table><tr><th>项</th><th>内容</th></tr>'+
+       '<tr><td>声明申请的权限（'+S.perms.length+'）</td><td>'+esc(S.perms.join('、'))+'</td></tr>'+
+       '<tr><td>命中的第三方 SDK（'+S.sdks.length+' 类 / '+S.totalSdkPkgs+' 个包）</td><td>'+esc(S.sdks.map(g=>g.label+'：'+g.ids.join('、')).join('；'))+'</td></tr></table></div>';
+
+  h += '<div class="rsec"><h2>四、可判定条款（5 条）</h2><table><tr><th style="width:52px">编号</th><th>条款</th><th style="width:74px">结论</th><th>依据摘要</th></tr>'+
+       A.map(r=>'<tr><td>'+r.clause_id+'</td><td>'+esc(r.title)+'</td><td>'+badge(r.verdict)+'</td><td>'+esc(r.display)+'</td></tr>').join('')+'</table></div>';
+
+  h += '<div class="rsec"><h2>五、线索（7 条 · 仅线索，不下结论）</h2><table><tr><th style="width:52px">编号</th><th>条款</th><th style="width:110px">状态</th><th>说明</th></tr>'+
+       B.map(r=>'<tr><td>'+r.clause_id+'</td><td>'+esc(r.title)+'</td><td>'+badge(r.verdict)+'</td><td>'+esc(r.display)+'</td></tr>').join('')+'</table></div>';
+
+  h += '<div class="rsec"><h2>六、本工具不检查的条款（19 条）</h2><table><tr><th style="width:52px">编号</th><th>条款</th><th>不检查原因</th></tr>'+
+       C.map(r=>'<tr><td>'+r.clause_id+'</td><td>'+esc(r.title)+'</td><td>'+esc(r.why)+'</td></tr>').join('')+'</table></div>';
+
+  h += '<div class="rsec"><h2>七、给开发者：整改建议（可粘贴）</h2>';
+  if(violations.length){
+    violations.forEach(v=>{
+      h += '<div style="margin:8px 0 12px"><b>'+v.clause_id+' '+esc(v.title)+'</b> <span class="small muted">（'+v.reason+'）</span><div class="small" style="margin:2px 0 4px">'+esc(v.display)+'</div>';
+      if(v.missing && v.missing.length){
+        v.missing.forEach(m=>{ h += '<code style="display:block;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;font:12px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:4px 0">'+esc(remediationSentence(m))+'</code>'; });
+      } else {
+        h += '<div class="small" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px">'+esc(remediationPlain(v))+'</div>';
+      }
+      h += '</div>';
+    });
+  } else {
+    h += '<div class="small">本次静态对照没有需要整改的条款。</div>';
+  }
+  h += '<div class="small muted" style="margin-top:6px">整改句由模板拼装：类别与主体来自 <code>missing_categories</code>，不经模型自由生成；用途描述请开发者按实际业务核对。</div></div>';
+
+  h += '<div class="rfoot foot">本报告由 App 隐私合规自查助手自动生成，仅作静态对照与自查参考，不构成法律意见。原始引用最多显示 30 字/条（公开样本）；被排除的引用保留在系统证据页供复核。生成时间 2026-12-23（原型示意）。</div>';
+  return h;
+}
+function renderReport(){
+  $('reportBody').innerHTML = reportHTML();
+  $('repBanner').innerHTML = S.found ? '' : '<div class="banner warn"><span>⚠️</span><div>未找到政策文本：报告首页已标注“多数条款无法判定”。</div></div>';
+  document.querySelectorAll('.step').forEach(el=>{ el.classList.toggle('done', +el.dataset.s<4); el.classList.toggle('on', +el.dataset.s===4); });
+}
+function reportMD(){
+  const c=S.cnt;
+  const violations = S.results.filter(r=>r.verdict==='violation');
+  const A = S.results.filter(r=>r.clause_class==='A');
+  const B = S.results.filter(r=>r.clause_class==='B');
+  const C = S.results.filter(r=>r.clause_class==='C');
+  let m='';
+  m += '# App 隐私合规自查报告\n\n';
+  m += '- 对象：'+S.apk+'（'+S.meta+'）\n- 政策来源：'+S.policySource+'\n- 模板 report-1.0 · rule_version clauseengine-1.1 · prompt_version prompts-1.0\n\n';
+  m += '> 本报告是静态清单与政策文本的对照结果，不运行 App、不抓包；31 项检查中只对 5 项给出结论、7 项给线索，19 项不检查。结论以监管部门认定为准。\n\n';
+  m += '## 一、给普通用户：一句话看懂\n\n**'+S.plain.headline+'**\n\n'+S.plain.points.map(p=>'- '+p).join('\n')+'\n\n> '+S.plain.boundary+'\n\n';
+  m += '## 二、覆盖率\n\n| 可判定（A） | 线索（B） | 不覆盖（C） |\n|---|---|---|\n| 不一致 '+c.violation+' · 一致 '+c.compliant+' · 无法判定 '+c.undetermined+' | 有线索 '+c.clue_present+' · 暂无线索 '+c.clue_absent+' · 无法判定 '+(c.clue_undetermined||0)+' | '+c.not_covered+' 条 |\n\n';
+  m += '## 三、清单概况\n\n- 声明申请的权限（'+S.perms.length+'）：'+S.perms.join('、')+'\n- 命中的第三方 SDK（'+S.sdks.length+' 类 / '+S.totalSdkPkgs+' 个包）：'+S.sdks.map(g=>g.label+'：'+g.ids.join('、')).join('；')+'\n\n';
+  m += '## 四、可判定条款（5 条）\n\n| 编号 | 条款 | 结论 | 依据摘要 |\n|---|---|---|---|\n'+A.map(r=>'| '+r.clause_id+' | '+r.title+' | '+VERDICT_CN[r.verdict]+' | '+r.display+' |').join('\n')+'\n\n';
+  m += '## 五、线索（7 条 · 仅线索，不下结论）\n\n| 编号 | 条款 | 状态 | 说明 |\n|---|---|---|---|\n'+B.map(r=>'| '+r.clause_id+' | '+r.title+' | '+VERDICT_CN[r.verdict]+' | '+r.display+' |').join('\n')+'\n\n';
+  m += '## 六、本工具不检查的条款（19 条）\n\n| 编号 | 条款 | 不检查原因 |\n|---|---|---|\n'+C.map(r=>'| '+r.clause_id+' | '+r.title+' | '+r.why+' |').join('\n')+'\n\n';
+  m += '## 七、给开发者：整改建议（可粘贴）\n\n';
+  if(violations.length){
+    violations.forEach(v=>{
+      m += '### '+v.clause_id+' '+v.title+'（'+v.reason+'）\n\n'+v.display+'\n\n';
+      if(v.missing && v.missing.length){ v.missing.forEach(mi=>{ m += '> '+remediationSentence(mi)+'\n\n'; }); }
+      else { m += '> '+remediationPlain(v)+'\n\n'; }
+    });
+  } else { m += '本次静态对照没有需要整改的条款。\n\n'; }
+  m += '整改句由模板拼装：类别与主体来自 missing_categories，不经模型自由生成。\n\n';
+  m += '---\n本报告仅作静态对照与自查参考，不构成法律意见。\n';
+  return m;
+}
+function downloadReport(fmt){
+  let content, type, ext;
+  if(fmt==='md'){ content = reportMD(); type='text/markdown;charset=utf-8'; ext='md'; }
+  else {
+    content = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>隐私合规自查报告 '+esc(S.apk)+'</title><style>body{font:14px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#1f2937;max-width:860px;margin:30px auto;padding:0 18px}.banner{padding:10px 14px;border-radius:10px;margin:10px 0;font-size:13px}.banner.info{background:#eaf0ff;border:1px solid #bfdbfe}.banner.warn{background:#fef3c7;border:1px solid #fcd34d}table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}th,td{border:1px solid #d7deea;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f5fb}h2{font-size:14px;border-left:4px solid #2f5bea;padding-left:8px;margin:22px 0 6px}h3{font-size:14px}.small{font-size:12.5px}.muted{color:#5b6577}.pill{border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;white-space:nowrap}.v-violation{color:#b91c1c;background:#fee2e2}.v-compliant{color:#15803d;background:#dcfce7}.v-undetermined{color:#b45309;background:#fef3c7}.v-clue_absent{color:#6d28d9;background:#ede9fe}.v-clue_present{color:#6d28d9;background:#ede9fe;border:1px dashed #a78bfa}.v-not_covered{color:#64748b;background:#e2e8f0}code{display:block;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;font:12px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;margin:4px 0}.rhead{border-bottom:2px solid #0f1c3f;padding-bottom:12px;margin-bottom:14px}.foot{margin-top:24px;border-top:1px solid #e3e8f2;padding-top:10px;font-size:11.5px;color:#7b879c}</style></head><body>'+reportHTML()+'</body></html>';
+    type='text/html;charset=utf-8'; ext='html';
+  }
+  const blob = new Blob([content],{type:type});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'privacy-selfcheck-'+S.key+'-report.'+ext;
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},400);
+  toast('已生成 '+ext.toUpperCase()+' 报告（原型·假数据）');
+}
+
+/* ============================================================
+   启动
+   ============================================================ */
+renderSampleBar();
+pickSample('S05');
+</script>
+</body>
+</html>
