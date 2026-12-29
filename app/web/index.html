@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>App 隐私合规自查 · 静态对照工具</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">盾</span>
+    <div>
+      <div class="brand-name">App 隐私合规自查</div>
+      <div class="brand-sub">安装包静态内容 × 隐私政策文本 · 条款级对照</div>
+    </div>
+  </div>
+  <div class="health" id="healthBadge"><span class="dot"></span><span id="healthText">检查服务中…</span></div>
+</header>
+
+<main class="wrap">
+  <!-- ============================== 上传 ============================== -->
+  <section id="view-upload" class="view">
+    <div class="hero">
+      <h1>看清 App 声明了什么，<br>隐私政策又<span>写清</span>了什么。</h1>
+      <p class="lede">上传 APK，工具只在本地做静态解析：把安装包里的权限、第三方 SDK 与隐私政策原文逐条对照，输出 31 项结论——哪些对不上、哪些查不清、哪些它压根不看。</p>
+    </div>
+
+    <div id="configBanner" class="banner warn" hidden>
+      <b>服务端尚未配置模型 API Key。</b> 解析、规则裁决与报告渲染都可以运行，但证据抽取需要模型；请由部署者在服务端环境变量中设置 <code>MODEL_API_KEY</code> 后重启服务。
+    </div>
+
+    <div class="grid2">
+      <form id="uploadForm" class="card form" novalidate>
+        <h2>1 · 选择安装包</h2>
+        <label class="dropzone" id="dropzone" for="apkInput">
+          <input type="file" id="apkInput" accept=".apk,application/vnd.android.package-archive" hidden>
+          <span class="dz-icon" aria-hidden="true">⇪</span>
+          <span class="dz-title" id="dzTitle">点击选择或拖入 .apk 文件</span>
+          <span class="dz-hint" id="dzHint">最大 100 MB · 只做静态解析，不运行 App</span>
+        </label>
+
+        <h2>2 · 隐私政策 <span class="optional">可选</span></h2>
+        <p class="hint">留空时自动在安装包内定位（assets / resources / strings）；粘贴或上传的文本优先。</p>
+        <textarea id="policyText" rows="4" maxlength="50000" placeholder="在此粘贴隐私政策全文……"></textarea>
+        <div class="row-file">
+          <label class="btn ghost small" for="policyFile">上传政策文本（.txt / .md）</label>
+          <input type="file" id="policyFile" accept=".txt,.md,text/plain,text/markdown" hidden>
+          <span class="small muted" id="policyFileName">未选择文件</span>
+        </div>
+
+        <h2>3 · 业务功能清单 <span class="optional">可选，用于 4-01 线索</span></h2>
+        <textarea id="features" rows="4" maxlength="2000" placeholder="每行一项，最多 20 项。例如：&#10;账号登录&#10;拍照 / 选图&#10;附近门店"></textarea>
+
+        <div id="formError" class="banner danger" hidden></div>
+        <button type="submit" class="btn primary lg" id="startBtn">开始分析</button>
+        <p class="small muted center">提交后通常 30–60 秒完成；模型不可用时会给出降级说明，不会编造结论。</p>
+      </form>
+
+      <aside class="card about">
+        <h2>它怎么做判断</h2>
+        <ol class="steps-mini">
+          <li><b>静态解析</b><span>清单权限、四类组件、SDK 包名、加固特征；不抓包、不运行。</span></li>
+          <li><b>证据抽取</b><span>12 条条款各询问模型 3 次，只接受能在政策原文里逐字定位的引用。</span></li>
+          <li><b>规则裁决</b><span>纯度函数把"清单事实 + 有效证据"映射为三态结论与线索，模型不直接下结论。</span></li>
+          <li><b>双读者报告</b><span>普通用户看大白话摘要；开发者看差异与可复制的整改建议。</span></li>
+        </ol>
+        <div class="scope">
+          <div class="scope-head"><b>31 项检查</b><span>A 类 5 · B 类 7 · C 类 19</span></div>
+          <div class="bar-legend"><i class="seg a"></i>可判定三态<i class="seg b"></i>仅给线索<i class="seg c"></i>明确不检查</div>
+          <p class="small muted">C 类 19 项（如强制索权、超范围高频收集、注销时限等）需要运行 App 或抓包，本工具明确不覆盖，也不会给出"通过"。</p>
+        </div>
+        <div class="boundary-note">结论仅来自安装包静态内容与政策文本的对照，是自查线索，不构成法律认定。</div>
+      </aside>
+    </div>
+    <div id="recentWrap" class="recent" hidden>
+      <h2 class="recent-title">最近任务</h2>
+      <div id="recentList" class="recent-list"></div>
+    </div>
+  </section>
+
+  <!-- ============================== 进度 ============================== -->
+  <section id="view-progress" class="view" hidden>
+    <div class="card progress-card">
+      <h1 id="progressTitle">正在分析…</h1>
+      <p class="lede sm" id="progressSub">全部在本机完成，关闭页面不会中断服务端任务。</p>
+      <div class="meter-row">
+        <div class="meter"><i id="bar" style="width:0%"></i></div>
+        <b id="pct">0%</b>
+      </div>
+      <ol id="stageList" class="stage-list"></ol>
+      <div id="progressError" class="banner danger" hidden></div>
+      <button class="btn ghost" id="backFromProgress" type="button" hidden>返回重新提交</button>
+    </div>
+  </section>
+
+  <!-- ============================== 结论 ============================== -->
+  <section id="view-result" class="view" hidden>
+    <div class="result-head">
+      <div>
+        <h1>自查结论</h1>
+        <p class="small muted" id="resultMeta"></p>
+      </div>
+      <div class="head-actions">
+        <button class="btn ghost small" id="restartBtn" type="button">分析另一个 App</button>
+      </div>
+    </div>
+
+    <div id="degradedBanner" class="banner warn" hidden></div>
+
+    <div class="card summary-card">
+      <div class="summary-tag">普通用户摘要</div>
+      <h2 id="summaryHeadline"></h2>
+      <ul id="summaryPoints" class="summary-points"></ul>
+      <p class="boundary" id="summaryBoundary"></p>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="result-grid">
+      <div class="main-col">
+        <div class="sec-head"><h2>A 类 · 可判定条款</h2><span class="pill" id="cntA">5 项</span></div>
+        <p class="sec-desc">依据清单事实与政策证据给出 一致 / 不一致 / 查不清 三种结论。点"查看证据"可看到原文引用与定位。</p>
+        <div id="listA" class="clause-list"></div>
+
+        <div class="sec-head"><h2>B 类 · 线索</h2><span class="pill" id="cntB">7 项</span></div>
+        <p class="sec-desc">只提示值得人工核对的方向，不作合规结论。</p>
+        <div id="listB" class="clause-list"></div>
+
+        <details class="fold">
+          <summary>C 类 · 本工具不检查的 19 项</summary>
+          <div id="listC" class="clause-list compact"></div>
+        </details>
+      </div>
+
+      <aside class="side-col">
+        <div class="card manifest-card">
+          <h2>清单事实</h2>
+          <h3>声明申请的权限 <span id="permCount" class="pill"></span></h3>
+          <div id="permChips" class="chips"></div>
+          <h3>命中的第三方 SDK 类别 <span id="sdkCount" class="pill"></span></h3>
+          <div id="sdkBox"></div>
+          <p class="small muted">以上名称原样取自安装包清单与映射表，未增删、未改名。</p>
+        </div>
+        <div class="card report-card">
+          <h2>导出报告</h2>
+          <p class="small muted">同一份判定数据，两种读者视图：普通用户摘要 + 开发者整改清单。</p>
+          <button class="btn primary block" id="openHtmlBtn" type="button">预览 HTML 报告</button>
+          <a class="btn ghost block" id="downloadHtmlLink" href="#" download>下载 HTML</a>
+          <a class="btn ghost block" id="downloadMdLink" href="#" download>下载 Markdown</a>
+          <p class="small muted" id="reportStatus"></p>
+        </div>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">本工具只做安装包静态内容与隐私政策文本的对照，不运行 App、不抓包；结论供自查参考，最终认定以监管部门的认定为准。</footer>
+
+<!-- 证据抽屉 -->
+<div id="drawerMask" class="drawer-mask" hidden></div>
+<aside id="drawer" class="drawer" hidden aria-live="polite">
+  <div class="drawer-head">
+    <div>
+      <div class="small muted" id="drawerClause"></div>
+      <h2 id="drawerTitle">证据</h2>
+    </div>
+    <button class="icon-btn" id="drawerClose" type="button" aria-label="关闭">✕</button>
+  </div>
+  <div id="drawerBody" class="drawer-body"></div>
+</aside>
+
+<div id="toast" class="toast" role="status"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

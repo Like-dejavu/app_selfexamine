@@ -1,0 +1,71 @@
+"""正式前端（FastAPI 静态托管）与报告下载接口测试。"""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from app.api.app import create_app
+from app.config import Settings
+from app.pipeline import PrivacyPipeline
+
+from apk_builder import SIMPLE_POLICY, build_apk
+from test_pipeline import ScriptedGateway, _submit, scripted_payloads
+
+
+def test_static_frontend_served_and_health(workdir):
+    settings = Settings(data_dir=workdir / "data", model_api_key="", model_name="fake-model")
+    app = create_app(settings, pipeline=PrivacyPipeline(settings, gateway=None))
+    with TestClient(app) as c:
+        r = c.get("/")
+        assert r.status_code == 200
+        assert "text/html" in r.headers["content-type"]
+        assert "App 隐私合规自查" in r.text
+        assert "/static/app.js" in r.text and "/static/style.css" in r.text
+        assert c.get("/static/app.js").status_code == 200
+        css = c.get("/static/style.css")
+        assert css.status_code == 200 and ".clause-card" in css.text
+        h = c.get("/healthz").json()
+        assert h["model_configured"] is False
+        # 无 Key 时提交被拒，前端据此展示提示横幅
+        apk = build_apk(workdir / "x.apk")
+        r = _submit(c, apk)
+        assert r.status_code == 503 and r.json()["error_code"] == "MODEL_NOT_CONFIGURED"
+
+
+def test_result_titles_remediation_and_report_download(workdir):
+    apk = build_apk(workdir / "sample.apk", entries={"assets/privacy_policy.txt": SIMPLE_POLICY.encode("utf-8")})
+    settings = Settings(data_dir=workdir / "data", model_api_key="test-key", model_name="fake-model")
+    gw = ScriptedGateway(settings, scripted_payloads())
+    app = create_app(settings, pipeline=PrivacyPipeline(settings, gateway=gw))
+    with TestClient(app) as c:
+        r = _submit(c, apk)
+        assert r.status_code == 202, r.text
+        tid = r.json()["task_id"]
+        body = c.get(f"/api/tasks/{tid}/result").json()
+        rows = {x["clause_id"]: x for x in body["results"]}
+        # 每行都带条款标题（报告与前端共用同一份 CLAUSE_TITLES）
+        assert len(body["results"]) == 31
+        assert all(x["title"] for x in body["results"])
+        assert rows["2-01"]["title"] == "申请权限或信息项未在政策中声明"
+        # FR-12：违规项带模板整改句，非违规项为空
+        assert rows["2-01"]["verdict"] == "violation"
+        assert "建议在隐私政策" in rows["2-01"]["remediation"] and "通讯录" in rows["2-01"]["remediation"]
+        assert rows["3-09"]["remediation"].startswith("建议在政策中写明")
+        assert rows["1-01"]["remediation"] == ""
+        assert rows["1-03"]["remediation"] == ""
+
+        # 报告下载：HTML 内联预览 / 附件下载 / Markdown 下载
+        inline = c.get(f"/api/tasks/{tid}/report/html?inline=1")
+        assert inline.status_code == 200
+        assert "text/html" in inline.headers["content-type"]
+        assert "App 隐私合规自查报告" in inline.text
+        assert "attachment" not in inline.headers.get("content-disposition", "")
+        att = c.get(f"/api/tasks/{tid}/report/html")
+        assert att.status_code == 200 and "attachment" in att.headers.get("content-disposition", "")
+        md = c.get(f"/api/tasks/{tid}/report/md")
+        assert md.status_code == 200 and "markdown" in md.headers["content-type"]
+        assert "# App 隐私合规自查报告" in md.text
+        # 不支持的格式 / 不存在的任务
+        assert c.get(f"/api/tasks/{tid}/report/pdf").status_code == 400
+        miss = c.get("/api/tasks/task_does_not_exist/report/html")
+        assert miss.status_code == 404 and miss.json()["error_code"] == "TASK_NOT_FOUND"
