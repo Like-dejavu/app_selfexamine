@@ -398,10 +398,40 @@ class TaskService:
                 "static_completeness": meta.get("static_completeness", ""),
             },
         }
+        # ---- AI 证据抽取审计（FR-03/FR-09）：每次模型调用的模型名、三次投票、token、耗时全部可见
+        ai_rows = self.db.query_all(
+            "SELECT clause_id, vote_index, valid, rule_failed, confidence, tokens_in, tokens_out, latency_ms, model_name "
+            "FROM clause_extraction WHERE task_id = ? ORDER BY clause_id, vote_index",
+            (task_id,),
+        )
+        ai = {
+            "model_name": t["model_name"],
+            "prompt_version": t["prompt_version"],
+            "clause_count": len({r["clause_id"] for r in ai_rows}),
+            "calls": len(ai_rows),
+            "tokens_in": t["tokens_in"] or 0,
+            "tokens_out": t["tokens_out"] or 0,
+            "cost_estimate": t["cost_estimate"] or 0.0,
+            "latency_ms": t["latency_ms"],
+            "votes": [
+                {
+                    "clause_id": r["clause_id"],
+                    "vote_index": r["vote_index"],
+                    "valid": bool(r["valid"]),
+                    "rule_failed": r["rule_failed"],
+                    "confidence": r["confidence"],
+                    "tokens_in": r["tokens_in"] or 0,
+                    "tokens_out": r["tokens_out"] or 0,
+                    "latency_ms": r["latency_ms"],
+                }
+                for r in ai_rows
+            ],
+        }
         return {
             "task_id": task_id,
             "status": t["status"],
             "meta": result_meta,
+            "ai": ai,
             "manifest": manifest,
             "counts": counts,
             "plain_summary": {"headline": headline, "points": points, "boundary": boundary},

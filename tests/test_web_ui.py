@@ -69,3 +69,29 @@ def test_result_titles_remediation_and_report_download(workdir):
         assert c.get(f"/api/tasks/{tid}/report/pdf").status_code == 400
         miss = c.get("/api/tasks/task_does_not_exist/report/html")
         assert miss.status_code == 404 and miss.json()["error_code"] == "TASK_NOT_FOUND"
+
+
+def test_result_exposes_ai_extraction_audit(workdir):
+    """前端"AI 证据抽取明细"面板的数据源：模型名、每次投票的有效性、token 与成本。"""
+    apk = build_apk(workdir / "sample.apk", entries={"assets/privacy_policy.txt": SIMPLE_POLICY.encode("utf-8")})
+    settings = Settings(data_dir=workdir / "data", model_api_key="test-key", model_name="fake-model")
+    gw = ScriptedGateway(settings, scripted_payloads())
+    app = create_app(settings, pipeline=PrivacyPipeline(settings, gateway=gw))
+    with TestClient(app) as c:
+        r = _submit(c, apk)
+        assert r.status_code == 202, r.text
+        tid = r.json()["task_id"]
+        ai = c.get(f"/api/tasks/{tid}/result").json()["ai"]
+        assert ai["model_name"] == "fake-model"
+        assert ai["prompt_version"]
+        assert ai["clause_count"] == 12
+        assert ai["calls"] == 36 == len(ai["votes"])
+        assert ai["tokens_in"] == 36 * 1200 and ai["tokens_out"] == 36 * 180
+        assert 0 < ai["cost_estimate"] < 0.6
+        assert ai["latency_ms"] is not None
+        by = {}
+        for v in ai["votes"]:
+            by.setdefault(v["clause_id"], []).append(v)
+        assert len(by) == 12
+        assert all(len(vs) == 3 and [x["vote_index"] for x in vs] == [0, 1, 2] for vs in by.values())
+        assert all(v["valid"] and v["confidence"] is not None for v in ai["votes"])

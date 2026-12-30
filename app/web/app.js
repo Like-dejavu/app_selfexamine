@@ -291,6 +291,47 @@
     $('downloadHtmlLink').href = base + 'html';
     $('downloadMdLink').href = base + 'md';
     $('reportStatus').textContent = '';
+    renderAi(data);
+  }
+
+  // AI 证据抽取审计：每次模型调用的模型名、投票有效性、token 与耗时
+  function renderAi(data) {
+    const ai = data.ai || {};
+    const votes = ai.votes || [];
+    const byClause = {};
+    votes.forEach((v) => { (byClause[v.clause_id] = byClause[v.clause_id] || []).push(v); });
+    const ids = Object.keys(byClause).sort();
+    const titles = {};
+    (data.results || []).forEach((r) => { titles[r.clause_id] = r.title || ''; });
+    const num = (n) => Number(n || 0).toLocaleString('zh-CN');
+    const stats = [
+      ['抽取模型', ai.model_name || '—'],
+      ['提示词版本', ai.prompt_version || '—'],
+      ['模型调用', (ai.calls || 0) + ' 次（' + (ai.clause_count || ids.length) + ' 条条款）'],
+      ['Token 用量', '输入 ' + num(ai.tokens_in) + ' / 输出 ' + num(ai.tokens_out)],
+      ['估算成本', '¥' + Number(ai.cost_estimate || 0).toFixed(4)],
+      ['总耗时', ai.latency_ms != null ? (Number(ai.latency_ms) / 1000).toFixed(1) + ' s' : '—'],
+    ];
+    $('aiStats').innerHTML = stats.map(([k, v]) => '<div class="ai-stat"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>').join('');
+    const tbody = $('aiTable').querySelector('tbody');
+    if (!ids.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="muted">本次没有模型调用记录（例如：安装包与输入中均未找到政策文本，未进入证据抽取）。</td></tr>';
+      return;
+    }
+    tbody.innerHTML = ids.map((cid) => {
+      const vs = byClause[cid].slice().sort((a, b) => a.vote_index - b.vote_index);
+      const tin = vs.reduce((s, v) => s + Number(v.tokens_in || 0), 0);
+      const tout = vs.reduce((s, v) => s + Number(v.tokens_out || 0), 0);
+      const lats = vs.map((v) => v.latency_ms).filter((x) => x != null);
+      const lat = lats.length ? (lats.reduce((s, x) => s + Number(x), 0) / 1000).toFixed(1) + ' s' : '—';
+      const chips = vs.map((v) => {
+        const txt = v.valid ? '✓ 有效' + (v.confidence != null ? ' ' + fmtPct(v.confidence) : '') : '✗ ' + (v.rule_failed || '无效');
+        const tip = '第 ' + (Number(v.vote_index) + 1) + ' 票' + (v.rule_failed ? ' · ' + v.rule_failed : '') + (v.latency_ms != null ? ' · ' + (Number(v.latency_ms) / 1000).toFixed(1) + ' s' : '');
+        return '<span class="vote-chip ' + (v.valid ? 'ok' : 'bad') + '" title="' + esc(tip) + '">' + esc(txt) + '</span>';
+      }).join('');
+      return '<tr><td><span class="clause-id">' + esc(cid) + '</span>' + esc(titles[cid] || '') + '</td>' +
+        '<td class="votes">' + chips + '</td><td>' + num(tin) + ' / ' + num(tout) + '</td><td>' + esc(lat) + '</td></tr>';
+    }).join('');
   }
 
   function tagsHtml(r) {
@@ -347,7 +388,10 @@
       const data = await api('/api/tasks/' + enc(state.taskId) + '/evidence?clause_id=' + enc(clauseId));
       const items = data.items || [];
       if (!items.length) { $('drawerBody').innerHTML = '<div class="empty">该条款没有落库的证据引用。<br>可能是：未调用模型（无政策文本或模型不可用）、模型未给出任何证据、或三次投票冲突被整体丢弃。</div>'; return; }
-      $('drawerBody').innerHTML = items.map((ev) => {
+      const aiName = (state.result && state.result.ai && state.result.ai.model_name) || 'AI 模型';
+      const note = '<div class="ev-ai-note">以下引用由模型 ' + esc(aiName) + ' 从政策原文中抽取，并经原文逐字定位校验；' +
+        '标记为"有效证据"的引用才会进入规则裁决，"已排除"的保留供审计。</div>';
+      $('drawerBody').innerHTML = note + items.map((ev) => {
         const excluded = !!ev.excluded;
         const stateTxt = excluded ? ('已排除' + (ev.exclude_reason ? ' · ' + (EXCLUDE_CN[ev.exclude_reason] || ev.exclude_reason) : '')) : '有效证据';
         const declaredTxt = ev.declared ? '肯定声明' : '否定 / 未声明';

@@ -117,6 +117,20 @@
 
     <div class="kpis" id="kpis"></div>
 
+    <details class="fold ai-panel" id="aiPanel">
+      <summary><span>AI 证据抽取明细 <span class="pill">模型调用审计</span></span></summary>
+      <div class="ai-body">
+        <div id="aiStats" class="ai-stats"></div>
+        <p class="small muted ai-note">AI 在这里做的是<b>证据抽取</b>：每条条款独立调用模型 3 次（temperature=0），三次结果需多数一致，且引用必须能在政策原文中逐字定位才会被采纳；最终结论由规则引擎给出。下表是本次任务实际发生的每一次模型调用。</p>
+        <div class="table-wrap">
+          <table class="ai-table" id="aiTable">
+            <thead><tr><th>条款</th><th>三次投票结果</th><th>Token（入 / 出）</th><th>耗时</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+
     <div class="result-grid">
       <div class="main-col">
         <div class="sec-head"><h2>A 类 · 可判定条款</h2><span class="pill" id="cntA">5 项</span></div>
