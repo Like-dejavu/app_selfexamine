@@ -112,3 +112,18 @@ def test_upload_ui_has_progress_and_dynamic_limit(workdir):
         assert ".upload-progress" in css
         h = c.get("/healthz").json()
         assert h["max_apk_mb"] == 500 and h["max_apk_bytes"] == 500 * 1024 * 1024
+
+
+def test_frontend_assets_are_revalidated_not_heuristic_cached(workdir):
+    """首页与静态资源必须带 Cache-Control: no-cache，升级后浏览器不能盲用旧版 JS 的过期上限提示。"""
+    settings = Settings(data_dir=workdir / "data", model_api_key="", model_name="fake-model")
+    app = create_app(settings, pipeline=PrivacyPipeline(settings, gateway=None))
+    with TestClient(app) as c:
+        for path in ("/", "/static/app.js", "/static/style.css"):
+            r = c.get(path)
+            assert r.status_code == 200
+            assert r.headers.get("cache-control") == "no-cache", path
+        # 带 ETag 条件请求可拿到 304，未变更时不重复传输正文
+        etag = c.get("/static/app.js").headers["etag"]
+        r = c.get("/static/app.js", headers={"If-None-Match": etag})
+        assert r.status_code == 304

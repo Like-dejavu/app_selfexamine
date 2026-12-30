@@ -75,6 +75,15 @@ class ReportRequest(BaseModel):
 _DEFAULT_PIPELINE = object()
 
 
+class _NoCacheStaticFiles(StaticFiles):
+    """静态资源每次都向服务端重新验证（ETag / Last-Modified），避免升级后浏览器继续用旧版 JS。"""
+
+    async def get_response(self, path: str, scope: Any) -> Any:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -112,11 +121,15 @@ def create_app(
 
     # 正式前端：原生 HTML/CSS/JS 单页，由 FastAPI 直接静态托管，无构建步骤。
     if _WEB_DIR.is_dir():
-        app.mount("/static", StaticFiles(directory=_WEB_DIR), name="static")
+        app.mount("/static", _NoCacheStaticFiles(directory=_WEB_DIR), name="static")
 
         @app.get("/", include_in_schema=False)
         def index() -> FileResponse:
-            return FileResponse(_WEB_DIR / "index.html", media_type="text/html; charset=utf-8")
+            return FileResponse(
+                _WEB_DIR / "index.html",
+                media_type="text/html; charset=utf-8",
+                headers={"Cache-Control": "no-cache"},
+            )
 
     def svc(request: Request) -> TaskService:
         return request.app.state.service
