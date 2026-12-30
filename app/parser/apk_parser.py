@@ -34,6 +34,47 @@ MAX_DEX_SCAN = 10
 MAX_FEATURE_STRINGS = 500
 MAX_COMPONENTS = 500
 POLICY_MIN_CHARS = 200
+# ── 解压读取上限（防高压缩比"炸弹"包；超限只降级为 partial，不使任务失败） ──
+MAX_DEX_BYTES = 64 * 1024 * 1024                     # 单个 dex 文件上限（环境变量 MAX_DEX_MB 可调）
+MAX_MANIFEST_BYTES = 32 * 1024 * 1024                # AndroidManifest.xml 上限
+MAX_TEXT_ENTRY_BYTES = 64 * 1024 * 1024              # 文本资源（strings.xml 等）单文件上限
+MAX_TOTAL_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024  # 单次解析累计解压读取上限
+
+
+def _fmt_limit(n: int) -> str:
+    """把字节上限格式化为便于阅读的字面量（MB / KB / 字节）。"""
+    if n >= 1024 * 1024 and n % (1024 * 1024) == 0:
+        return f"{n // (1024 * 1024)} MB"
+    if n >= 1024 and n % 1024 == 0:
+        return f"{n // 1024} KB"
+    return f"{n} 字节"
+
+
+class _ReadBudget:
+    """一次解析内累计解压读取预算。超限后永久停止继续读取，由调用方标记 partial。"""
+
+    def __init__(self, total_bytes: int):
+        self.total_bytes = total_bytes
+        self.used = 0
+        self.exhausted = False
+        self._warned = False
+
+    def charge(self, size: int) -> bool:
+        """读取前按声明的未压缩大小申请预算；超限则永久置 exhausted 并返回 False。"""
+        if self.exhausted or size < 0 or self.used + size > self.total_bytes:
+            self.exhausted = True
+            return False
+        return True
+
+    def consume(self, actual: int) -> None:
+        self.used += max(0, actual)
+
+    def warn_once(self, warnings: list[str], name: str) -> None:
+        if not self._warned:
+            self._warned = True
+            warnings.append(
+                f"累计解压超过上限（{_fmt_limit(self.total_bytes)}），停止继续读取（从 {name} 起跳过）"
+            )
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
 POLICY_NAME_RE = re.compile(r"(privacy|policy|隐私|协议)", re.IGNORECASE)
@@ -158,8 +199,20 @@ def _extract_policy_urls(text: str) -> list[str]:
 class ApkParser:
     """把 APK 解析为 `ApkFacts`（同步、只读、不联网）。"""
 
-    def __init__(self, mappings: Mappings | None = None):
+    def __init__(
+        self,
+        mappings: Mappings | None = None,
+        *,
+        max_dex_bytes: int | None = None,
+        max_manifest_bytes: int = MAX_MANIFEST_BYTES,
+        max_text_entry_bytes: int = MAX_TEXT_ENTRY_BYTES,
+        max_total_uncompressed_bytes: int = MAX_TOTAL_UNCOMPRESSED_BYTES,
+    ):
         self.mappings = mappings or load_mappings()
+        self.max_dex_bytes = int(max_dex_bytes) if max_dex_bytes is not None else MAX_DEX_BYTES
+        self.max_manifest_bytes = int(max_manifest_bytes)
+        self.max_text_entry_bytes = int(max_text_entry_bytes)
+        self.max_total_uncompressed_bytes = int(max_total_uncompressed_bytes)
 
     # ────────────────────────── 入口 ──────────────────────────
     def parse(self, path: str | Path) -> ApkFacts:
@@ -183,8 +236,20 @@ class ApkParser:
                 return self._unparseable(str(path), sha, size, t0, [f"APK 目录读取失败：{exc}"])
             if "AndroidManifest.xml" not in names:
                 return self._unparseable(str(path), sha, size, t0, ["缺少 AndroidManifest.xml"])
+            budget = _ReadBudget(self.max_total_uncompressed_bytes)
+            manifest_info = zf.getinfo("AndroidManifest.xml")
+            if manifest_info.flag_bits & 0x1:
+                return self._unparseable(str(path), sha, size, t0, ["AndroidManifest.xml 已加密，无法解析"])
+            if manifest_info.file_size > self.max_manifest_bytes:
+                warnings.append(
+                    f"AndroidManifest.xml 超过单文件上限 {_fmt_limit(self.max_manifest_bytes)}，跳过解析"
+                    f"（{manifest_info.file_size} 字节）"
+                )
+                return self._partial_without_manifest(str(path), sha, size, t0, warnings)
             try:
-                manifest_bytes = zf.read("AndroidManifest.xml")
+                manifest_bytes = self._budgeted_read(zf, manifest_info, budget, warnings)
+                if manifest_bytes is None:
+                    return self._partial_without_manifest(str(path), sha, size, t0, warnings)
                 root = parse_axml(manifest_bytes)
             except Exception as exc:  # noqa: BLE001
                 return self._unparseable(str(path), sha, size, t0, [f"AndroidManifest.xml 解析失败：{exc}"])
@@ -198,7 +263,7 @@ class ApkParser:
             components = self._parse_components(root, warnings)
             native_libs, hardening_note, hardening_partial = self._parse_native_libs(infos)
             partial = partial or hardening_partial
-            dex_feature_strings, dex_count, dex_partial, dex_matches = self._scan_dex(zf, names, warnings)
+            dex_feature_strings, dex_count, dex_partial, dex_matches = self._scan_dex(zf, names, warnings, budget)
             partial = partial or dex_partial
 
             sdk_candidates, sdk_partial, sdk_note = self._match_sdks(
@@ -217,9 +282,10 @@ class ApkParser:
                 partial = True
 
             manifest_strings = self._manifest_strings(manifest_bytes)
-            policy, policy_candidates = self._locate_policy(
-                zf, infos, manifest_strings, warnings
+            policy, policy_candidates, policy_partial = self._locate_policy(
+                zf, infos, manifest_strings, warnings, budget
             )
+            partial = partial or policy_partial
 
             if partial:
                 if hardening_note and not any("加固" in w for w in warnings):
@@ -256,6 +322,28 @@ class ApkParser:
             parse_ms=int(round((time.perf_counter() - t0) * 1000)),
             warnings=warnings,
         )
+
+    @staticmethod
+    def _partial_without_manifest(path: str, sha: str, size: int, t0: float, warnings: list[str]) -> ApkFacts:
+        """清单超限或超出累计预算：不给出任何清单事实，整体标记 partial（引擎据此输出「不确定」）。"""
+        return ApkFacts(
+            meta=ApkMeta(path=path, sha256=sha, size_bytes=size, static_completeness="partial"),
+            policy=PolicyText(found=False, source="absent"),
+            parse_ms=int(round((time.perf_counter() - t0) * 1000)),
+            warnings=warnings,
+        )
+
+    @staticmethod
+    def _budgeted_read(
+        zf: zipfile.ZipFile, info: zipfile.ZipInfo, budget: _ReadBudget, warnings: list[str]
+    ) -> bytes | None:
+        """在累计预算内解压读取一个 entry；超出预算返回 None（已写入一次性 warning）。"""
+        if not budget.charge(info.file_size):
+            budget.warn_once(warnings, info.filename)
+            return None
+        data = zf.read(info)
+        budget.consume(len(data))
+        return data
 
     @staticmethod
     def _manifest_strings(manifest_bytes: bytes) -> list[str]:
@@ -395,7 +483,7 @@ class ApkParser:
 
     # ────────────────────────── DEX ──────────────────────────
     def _scan_dex(
-        self, zf: zipfile.ZipFile, names: set[str], warnings: list[str]
+        self, zf: zipfile.ZipFile, names: set[str], warnings: list[str], budget: _ReadBudget
     ) -> tuple[list[str], int, bool, dict[str, set[str]]]:
         dex_names = sorted(n for n in names if re.fullmatch(r"classes\d*\.dex", n))
         dex_count = len(dex_names)
@@ -413,10 +501,20 @@ class ApkParser:
                     continue
                 buckets.setdefault(lp[0], []).append((cat.id, lp))
         for dex_name in dex_names[:MAX_DEX_SCAN]:
+            info = zf.getinfo(dex_name)
+            if info.file_size > self.max_dex_bytes:
+                warnings.append(
+                    f"dex 超过单文件上限 {_fmt_limit(self.max_dex_bytes)}，跳过：{dex_name}（{info.file_size} 字节）"
+                )
+                partial = True
+                continue
             try:
-                data = zf.read(dex_name)
+                data = self._budgeted_read(zf, info, budget, warnings)
             except Exception as exc:  # noqa: BLE001
                 warnings.append(f"dex 读取异常：{dex_name}（{exc}）")
+                partial = True
+                continue
+            if data is None:
                 partial = True
                 continue
             try:
@@ -513,10 +611,12 @@ class ApkParser:
         infos: list[zipfile.ZipInfo],
         manifest_strings: list[str],
         warnings: list[str],
-    ) -> tuple[PolicyText, list[dict]]:
+        budget: _ReadBudget,
+    ) -> tuple[PolicyText, list[dict], bool]:
         candidates: list[dict] = []
         texts: list[_TextCandidate] = []
         urls: list[str] = []
+        partial = False
         for s in manifest_strings:
             for u in _extract_policy_urls(s):
                 if u not in urls:
@@ -541,16 +641,23 @@ class ApkParser:
                 # 普通文本类 assets：只用于 URL 线索（不当作政策正文）
                 if ext in (".txt", ".json", ".xml", ".md", "") and info.file_size <= 2 * 1024 * 1024:
                     try:
-                        decoded, _enc = _decode_bytes(zf.read(info))
-                        record_urls(decoded)
+                        raw = self._budgeted_read(zf, info, budget, warnings)
                     except Exception:  # noqa: BLE001
-                        pass
+                        raw = b""
+                    if raw is None:
+                        partial = True
+                    elif raw:
+                        decoded, _enc = _decode_bytes(raw)
+                        record_urls(decoded)
                 # 普通 html：URL 线索 + inline_html 候选
                 if ext in (".html", ".htm") and info.file_size <= MAX_ASSET_FILE_BYTES:
                     try:
-                        raw = zf.read(info)
+                        raw = self._budgeted_read(zf, info, budget, warnings)
                     except Exception as exc:  # noqa: BLE001
                         warnings.append(f"assets 文件读取跳过：{name}（{exc}）")
+                        continue
+                    if raw is None:
+                        partial = True
                         continue
                     decoded, enc = _decode_bytes(raw)
                     norm = normalize_text(decoded, is_html=True)
@@ -571,9 +678,12 @@ class ApkParser:
                 warnings.append(f"assets 大文件跳过：{name}（{info.file_size} 字节 > 5 MB）")
                 continue
             try:
-                raw = zf.read(info)
+                raw = self._budgeted_read(zf, info, budget, warnings)
             except Exception as exc:  # noqa: BLE001
                 warnings.append(f"assets 文件读取跳过：{name}（{exc}）")
+                continue
+            if raw is None:
+                partial = True
                 continue
             decoded, enc = _decode_bytes(raw)
             norm = normalize_text(decoded, is_html=_looks_like_html(name, decoded))
@@ -601,9 +711,12 @@ class ApkParser:
                 warnings.append(f"res/raw 大文件跳过：{name}（{info.file_size} 字节 > 5 MB）")
                 continue
             try:
-                raw = zf.read(info)
+                raw = self._budgeted_read(zf, info, budget, warnings)
             except Exception as exc:  # noqa: BLE001
                 warnings.append(f"res/raw 文件读取跳过：{name}（{exc}）")
+                continue
+            if raw is None:
+                partial = True
                 continue
             decoded, enc = _decode_bytes(raw)
             norm = normalize_text(decoded, is_html=_looks_like_html(name, decoded))
@@ -622,9 +735,22 @@ class ApkParser:
             name = info.filename
             if not re.fullmatch(r"res/values[^/]*/strings\.xml", name):
                 continue
+            if info.flag_bits & 0x1:
+                warnings.append(f"文本资源已加密，跳过：{name}")
+                partial = True
+                continue
+            if info.file_size > self.max_text_entry_bytes:
+                warnings.append(
+                    f"文本资源超过单文件上限 {_fmt_limit(self.max_text_entry_bytes)}，跳过：{name}（{info.file_size} 字节）"
+                )
+                partial = True
+                continue
             try:
-                raw = zf.read(info)
+                raw = self._budgeted_read(zf, info, budget, warnings)
             except Exception:  # noqa: BLE001
+                continue
+            if raw is None:
+                partial = True
                 continue
             decoded, enc = _decode_bytes(raw)
             for key, value in re.findall(r"<string[^>]*name=\"([^\"]*)\"[^>]*>(.*?)</string>", decoded, flags=re.S):
@@ -676,4 +802,4 @@ class ApkParser:
                 is_simple_chinese=True, chunkable=False, image_only=False,
                 url_hints=urls, truncated=False,
             )
-        return policy, candidates
+        return policy, candidates, partial

@@ -11,6 +11,18 @@ from .engine import RULE_VERSION
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
+def _env_int(name: str, default: int, minimum: int = 1) -> int:
+    """读取正整数环境变量；非法或越界时回退到默认值，避免配置错误导致服务起不来。"""
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        return default
+    return value if value >= minimum else default
+
+
 def load_dotenv(path: Path | None = None) -> None:
     """把项目根目录的 .env 读入环境变量（不覆盖已存在的变量，不依赖第三方库）。
 
@@ -49,6 +61,8 @@ class Settings:
     rule_version: str = RULE_VERSION
     host: str = "127.0.0.1"
     port: int = 8000
+    max_apk_mb: int = 500
+    max_dex_mb: int = 64
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -65,4 +79,6 @@ class Settings:
             rule_version=env.get("RULE_VERSION", RULE_VERSION),
             host=env.get("HOST", "127.0.0.1"),
             port=int(env.get("PORT", "8000")),
+            max_apk_mb=_env_int("MAX_APK_MB", 500),
+            max_dex_mb=_env_int("MAX_DEX_MB", 64),
         )

@@ -95,3 +95,20 @@ def test_result_exposes_ai_extraction_audit(workdir):
         assert len(by) == 12
         assert all(len(vs) == 3 and [x["vote_index"] for x in vs] == [0, 1, 2] for vs in by.values())
         assert all(v["valid"] and v["confidence"] is not None for v in ai["votes"])
+
+
+def test_upload_ui_has_progress_and_dynamic_limit(workdir):
+    """大文件上传：前端有进度条元素；上限读自 /healthz，不再写死 100 MB。"""
+    settings = Settings(data_dir=workdir / "data", model_api_key="", model_name="fake-model")
+    app = create_app(settings, pipeline=PrivacyPipeline(settings, gateway=None))
+    with TestClient(app) as c:
+        html = c.get("/").text
+        assert 'id="uploadProgress"' in html and 'id="uploadBar"' in html and 'id="uploadText"' in html
+        assert "最大 500 MB" in html
+        js = c.get("/static/app.js").text
+        assert "xhr.upload.onprogress" in js and "XMLHttpRequest" in js
+        assert "max_apk_bytes" in js and "100 * 1024 * 1024" not in js
+        css = c.get("/static/style.css").text
+        assert ".upload-progress" in css
+        h = c.get("/healthz").json()
+        assert h["max_apk_mb"] == 500 and h["max_apk_bytes"] == 500 * 1024 * 1024

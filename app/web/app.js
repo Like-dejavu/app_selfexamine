@@ -38,6 +38,13 @@
 
   const state = { taskId: null, timer: null, result: null, health: null, pollFails: 0, view: 'upload' };
 
+  // 上传上限由后端 /healthz 下发（环境变量 MAX_APK_MB，默认 500 MB），前端只做预检提示。
+  function apkLimitBytes() {
+    return state.health && Number.isFinite(state.health.max_apk_bytes) ? state.health.max_apk_bytes : 500 * 1024 * 1024;
+  }
+  function apkLimitMb() { return Math.round(apkLimitBytes() / 1024 / 1024); }
+  function defaultDzHint() { return '最大 ' + apkLimitMb() + ' MB · 只做静态解析，不运行 App'; }
+
   // ------------------------------------------------------------ helpers
   async function api(url, opts) {
     let res;
@@ -85,6 +92,7 @@
     try {
       const h = await api('/healthz');
       state.health = h;
+      if (!$('apkInput').files[0]) $('dzHint').textContent = defaultDzHint();
       if (h.model_configured) {
         badge.className = 'health ok'; text.textContent = '服务正常 · 模型已配置';
         $('configBanner').hidden = true; $('startBtn').disabled = false;
@@ -130,7 +138,7 @@
       dz.classList.add('has-file');
     } else {
       $('dzTitle').textContent = '点击选择或拖入 .apk 文件';
-      $('dzHint').textContent = '最大 100 MB · 只做静态解析，不运行 App';
+      $('dzHint').textContent = defaultDzHint();
       dz.classList.remove('has-file');
     }
   }
@@ -140,14 +148,14 @@
     el.hidden = false; el.textContent = msg;
   }
 
-  async function onSubmit(ev) {
+  function onSubmit(ev) {
     ev.preventDefault();
     showFormError('');
     const file = $('apkInput').files[0];
     if (!file) { showFormError('请先选择一个 .apk 文件。'); return; }
     if (!/\.apk$/i.test(file.name)) { showFormError('只支持 .apk 文件。'); return; }
     if (file.size === 0) { showFormError('文件为空，请重新选择。'); return; }
-    if (file.size > 100 * 1024 * 1024) { showFormError('文件超过 100 MB 上限。'); return; }
+    if (file.size > apkLimitBytes()) { showFormError('文件超过 ' + apkLimitMb() + ' MB 上限。'); return; }
 
     const fd = new FormData();
     fd.append('apk', file, file.name);
@@ -160,17 +168,42 @@
 
     const btn = $('startBtn'); const old = btn.textContent;
     btn.disabled = true; btn.textContent = '正在上传…';
-    try {
-      const res = await api('/api/tasks', { method: 'POST', body: fd });
-      state.taskId = res.task_id; state.pollFails = 0; clearTimeout(state.timer);
-      resetProgress(res.reused ? '已命中历史结果，正在读取…' : '正在分析…');
-      showView('progress');
-      poll();
-    } catch (e) {
-      showFormError(e.message + (e.code && e.code !== 'NETWORK' ? '（' + e.code + '）' : ''));
-    } finally {
-      btn.disabled = !(state.health && state.health.model_configured); btn.textContent = old;
-    }
+    const prog = $('uploadProgress'); const bar = $('uploadBar'); const info = $('uploadText');
+    prog.hidden = false; bar.style.width = '0%'; info.textContent = '正在上传 0% · 共 ' + humanSize(file.size);
+
+    // 用 XHR 而不是 fetch：只有 XHR 能拿到上传进度事件（大文件上传需要进度反馈）。
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/tasks', true);
+    xhr.upload.onprogress = (e) => {
+      if (!e.lengthComputable) { info.textContent = '正在上传…'; return; }
+      const pct = Math.max(0, Math.min(100, Math.round(e.loaded / e.total * 100)));
+      bar.style.width = pct + '%';
+      info.textContent = '正在上传 ' + pct + '% · 已传 ' + humanSize(e.loaded) + ' / ' + humanSize(e.total);
+    };
+    const finish = () => { btn.disabled = !(state.health && state.health.model_configured); btn.textContent = old; };
+    xhr.onerror = () => {
+      prog.hidden = true; finish();
+      showFormError('网络异常：无法连接服务端，请确认服务仍在运行。');
+    };
+    xhr.onabort = () => { prog.hidden = true; finish(); showFormError('上传已取消。'); };
+    xhr.onload = () => {
+      let data = null;
+      try { data = JSON.parse(xhr.responseText); } catch (e) { data = null; }
+      if (xhr.status === 200 || xhr.status === 202) {
+        bar.style.width = '100%'; info.textContent = '上传完成 ' + humanSize(file.size) + '，正在开始分析…';
+        prog.hidden = true; finish();
+        state.taskId = data.task_id; state.pollFails = 0; clearTimeout(state.timer);
+        resetProgress(data.reused ? '已命中历史结果，正在读取…' : '正在分析…');
+        showView('progress');
+        poll();
+        return;
+      }
+      prog.hidden = true; finish();
+      const msg = (data && (data.message || data.detail)) || ('请求失败（HTTP ' + xhr.status + '）');
+      const code = data && (data.error_code || data.error);
+      showFormError(msg + (code && code !== 'NETWORK' ? '（' + code + '）' : ''));
+    };
+    xhr.send(fd);
   }
 
   // ------------------------------------------------------------ progress
@@ -444,7 +477,8 @@
     $('restartBtn').addEventListener('click', () => {
       state.taskId = null; state.result = null; clearTimeout(state.timer);
       $('apkInput').value = ''; $('policyFile').value = ''; $('policyFileName').textContent = '未选择文件';
-      $('policyText').value = ''; $('features').value = ''; updateApkLabel(); showFormError(''); showView('upload'); loadRecent();
+      $('policyText').value = ''; $('features').value = ''; $('uploadProgress').hidden = true; $('uploadBar').style.width = '0%';
+      updateApkLabel(); showFormError(''); showView('upload'); loadRecent();
     });
     $('drawerClose').addEventListener('click', closeDrawer);
     $('drawerMask').addEventListener('click', closeDrawer);

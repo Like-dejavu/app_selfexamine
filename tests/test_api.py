@@ -1,7 +1,8 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import hashlib
 import io
+import os
 import zipfile
 
 import pytest
@@ -18,6 +19,14 @@ def make_apk(names=("AndroidManifest.xml",)):
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for n in names:
             zf.writestr(n, b"binary-xml-placeholder")
+    return buf.getvalue()
+
+
+def make_apk_entries(entries: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for n, data in entries.items():
+            zf.writestr(n, data)
     return buf.getvalue()
 
 
@@ -217,3 +226,68 @@ def test_not_found_errors(client):
         assert r.status_code == 404
         body = r.json()
         assert body["error_code"] == "TASK_NOT_FOUND" and body["task_id"] == "nope" and body["message"]
+
+
+# ── APK 上传上限（MAX_APK_MB，默认 500）与流式落盘 ────────────────────────────
+
+def test_healthz_exposes_apk_limit(client):
+    body = client.get("/healthz").json()
+    assert body["max_apk_mb"] == 500 and body["max_apk_bytes"] == 500 * 1024 * 1024
+
+
+def test_settings_apk_caps_from_env(monkeypatch):
+    monkeypatch.setenv("MAX_APK_MB", "1024")
+    monkeypatch.setenv("MAX_DEX_MB", "32")
+    s = Settings.from_env()
+    assert s.max_apk_mb == 1024 and s.max_dex_mb == 32
+    # 非正整数回退默认值，服务仍能启动
+    for bad in ("abc", "0", "-5", "1.5", ""):
+        monkeypatch.setenv("MAX_APK_MB", bad)
+        monkeypatch.setenv("MAX_DEX_MB", bad)
+        s = Settings.from_env()
+        assert s.max_apk_mb == 500 and s.max_dex_mb == 64
+
+
+def test_apk_over_configured_limit_is_rejected_without_residue(workdir):
+    settings = Settings(data_dir=workdir / "data", model_api_key="test-key", model_name="fake-model", max_apk_mb=1)
+    app = create_app(settings=settings, pipeline=GoodPipeline())
+    with TestClient(app) as c:
+        assert c.get("/healthz").json()["max_apk_bytes"] == 1024 * 1024
+        big = make_apk_entries({
+            "AndroidManifest.xml": b"binary-xml-placeholder",
+            "assets/blob.bin": os.urandom(1024 * 1024 + 2048),  # 不可压缩，确保 zip 本身超过 1 MB
+        })
+        assert len(big) > 1024 * 1024
+        r = submit(c, apk=big)
+        assert r.status_code == 400
+        body = r.json()
+        assert body["error_code"] == "APK_INVALID" and "超过 1 MB 上限" in body["message"]
+        assert c.get("/api/tasks").json()["items"] == []
+        uploads = app.state.service.uploads_dir
+        assert list(uploads.iterdir()) == []  # 无残留暂存文件 / 最终文件
+
+
+def test_apk_limit_is_configurable_and_streaming_save_is_byte_exact(workdir):
+    settings = Settings(data_dir=workdir / "data", model_api_key="test-key", model_name="fake-model", max_apk_mb=2)
+    app = create_app(settings=settings, pipeline=GoodPipeline())
+    with TestClient(app) as c:
+        big = make_apk_entries({
+            "AndroidManifest.xml": b"binary-xml-placeholder",
+            "assets/blob.bin": os.urandom(1024 * 1024 + 2048),
+        })
+        assert 1024 * 1024 < len(big) < 2 * 1024 * 1024
+        r = submit(c, apk=big)
+        assert r.status_code == 202, r.text
+        assert r.json()["reused"] is False
+        sha = hashlib.sha256(big).hexdigest()
+        uploads = app.state.service.uploads_dir
+        saved = uploads / f"{sha}.apk"
+        assert saved.is_file() and saved.stat().st_size == len(big)
+        assert saved.read_bytes() == big
+        row = app.state.service.get_task(r.json()["task_id"])
+        assert row["apk_sha256"] == sha and row["apk_size"] == len(big)
+        assert [p.name for p in uploads.iterdir()] == [f"{sha}.apk"]  # 没有 .part 残留
+        # 同内容再次提交：命中复用，不产生重复文件
+        r2 = submit(c, apk=big)
+        assert r2.status_code == 200 and r2.json()["reused"] is True
+        assert [p.name for p in uploads.iterdir()] == [f"{sha}.apk"]

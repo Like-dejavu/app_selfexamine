@@ -43,7 +43,7 @@ class PrivacyPipeline:
     ):
         self.settings = settings
         mappings = load_mappings()
-        self.parser = parser or ApkParser(mappings)
+        self.parser = parser or ApkParser(mappings, max_dex_bytes=settings.max_dex_mb * 1024 * 1024)
         self.gateway = gateway or ModelGateway(settings)
         self.validator = validator or Validator(mappings)
         self.builder = builder or ReportBuilder(mappings)

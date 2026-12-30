@@ -327,6 +327,81 @@ def test_policy_over_200kb_truncated(workdir):
     assert any("截断" in w for w in facts.warnings)
 
 
+# ── 解压读取上限（dex / manifest / 文本资源 / 累计预算）：超限只降级为 partial，不抛异常 ──
+
+
+def _dex_apk(workdir, name, extra=None):
+    dex = build_dex(["Landroid/app/Activity;", "com.bytedance.sdk.openadsdk.TTAdSdk", "Ldemo/Foo;"])
+    entries = {"classes.dex": dex, "assets/privacy_policy.txt": SIMPLE_POLICY.encode("utf-8")}
+    entries.update(extra or {})
+    return build_apk(workdir / name, entries=entries)
+
+
+def test_default_caps_leave_normal_apk_complete(workdir):
+    apk = _dex_apk(workdir, "normal_caps.apk")
+    facts = ApkParser().parse(apk)
+    assert facts.meta.static_completeness == "complete"
+    assert "com.bytedance.sdk.openadsdk.TTAdSdk" in facts.dex_feature_strings
+    assert facts.policy.found is True and facts.warnings == []
+
+
+def test_oversize_dex_is_skipped_and_marked_partial(workdir):
+    apk = _dex_apk(workdir, "bigdex.apk")
+    facts = ApkParser(max_dex_bytes=16).parse(apk)
+    assert facts.dex_count == 1
+    assert facts.dex_feature_strings == []
+    assert facts.meta.static_completeness == "partial"
+    assert any("dex 超过单文件上限" in w and "classes.dex" in w for w in facts.warnings)
+    # 其余部分照常解析：清单权限与政策正文仍在
+    assert [p.name for p in facts.permissions] == ["READ_CONTACTS", "ACCESS_FINE_LOCATION"]
+    assert facts.policy.found is True
+
+
+def test_oversize_manifest_is_skipped_and_marked_partial(workdir):
+    apk = _dex_apk(workdir, "bigman.apk")
+    facts = ApkParser(max_manifest_bytes=8).parse(apk)
+    assert facts.meta.static_completeness == "partial"
+    assert facts.meta.package_name == "" and facts.permissions == [] and facts.components == []
+    assert facts.policy.found is False
+    assert any("AndroidManifest.xml 超过单文件上限" in w for w in facts.warnings)
+    assert len(facts.meta.sha256) == 64 and facts.meta.size_bytes == apk.stat().st_size
+
+
+def test_oversize_text_resource_is_skipped_and_marked_partial(workdir):
+    xml = ('<resources><string name="privacy_policy">' + "我们收集并保护您的个人信息。" * 40 + "</string></resources>").encode("utf-8")
+    apk = build_apk(workdir / "bigstr.apk", entries={
+        "res/values/strings.xml": xml,
+        "assets/privacy_policy.txt": SIMPLE_POLICY.encode("utf-8"),
+    })
+    # 不设上限时 strings.xml 是政策候选
+    base = ApkParser().parse(apk)
+    assert base.meta.static_completeness == "complete"
+    assert any(c["source"] == "string_resource" for c in base.policy_candidates)
+    facts = ApkParser(max_text_entry_bytes=32).parse(apk)
+    assert facts.meta.static_completeness == "partial"
+    assert not any(c["source"] == "string_resource" for c in facts.policy_candidates)
+    assert any("文本资源超过单文件上限" in w and "strings.xml" in w for w in facts.warnings)
+    assert facts.policy.found is True  # 仍回退到 assets 内的政策正文
+
+
+def test_total_decompression_budget_stops_reading_and_marks_partial(workdir):
+    apk = _dex_apk(workdir, "budget.apk")
+    with zipfile.ZipFile(apk) as zf:
+        manifest_len = len(zf.read("AndroidManifest.xml"))
+    # 预算只够读清单：清单事实照常给出；此后的 dex / 资源全部跳过并标记 partial
+    facts = ApkParser(max_total_uncompressed_bytes=manifest_len + 8).parse(apk)
+    assert facts.meta.package_name == "com.demo.app"
+    assert facts.meta.static_completeness == "partial"
+    assert facts.dex_feature_strings == [] and facts.policy.found is False
+    assert sum("累计解压超过上限" in w for w in facts.warnings) == 1  # 只提示一次，不刷屏
+    # 预算连清单都读不下：不崩溃，整体 partial
+    tiny = ApkParser(max_total_uncompressed_bytes=16).parse(apk)
+    assert tiny.meta.static_completeness == "partial"
+    assert tiny.permissions == [] and tiny.policy.found is False
+    assert any("累计解压超过上限" in w for w in tiny.warnings)
+    assert len(tiny.meta.sha256) == 64 and tiny.meta.size_bytes == apk.stat().st_size
+
+
 def test_normalize_html_entities_and_spaces():
     out = normalize_text("<p>&nbsp;本政策&emsp;说明</p>\n\n\n\n<p>第二段&#12290;</p>", is_html=True)
     assert "本政策 说明" in out

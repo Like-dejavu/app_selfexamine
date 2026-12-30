@@ -238,3 +238,8 @@ textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-ring);
 .vote-chip.ok{background:var(--ok-bg);color:var(--ok)}
 .vote-chip.bad{background:var(--bad-bg);color:var(--bad)}
 .ev-ai-note{font-size:12px;color:var(--muted);background:#f7f9fd;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+
+/* 上传进度条（XHR upload.onprogress） */
+.upload-progress{margin-top:12px}
+.upload-progress .meter{margin-bottom:6px}
+.upload-progress .meter i{transition:width .15s linear}

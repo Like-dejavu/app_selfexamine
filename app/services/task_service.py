@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import shutil
 import threading
 import uuid
 from dataclasses import asdict
@@ -93,11 +95,37 @@ class TaskService:
         ])
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
-    def save_upload(self, sha256: str, data: bytes) -> Path:
+    def save_upload(self, sha256: str, data: bytes | None = None, *, file_path: Path | None = None) -> Path:
+        """把 APK 落到 uploads/{sha256}.apk（内容寻址）。
+
+        - 传入 `file_path` 时优先 `os.replace` 原子改名（上传暂存文件与最终文件同目录、同卷）；
+          跨卷或目标被占用时退化为流式复制到同目录临时文件后再改名。
+        - 暂存文件在函数返回后不再存在；目标已存在（同内容）时直接复用并清理暂存文件。
+        - 传入 `data` 时保持旧的直接写字节行为（单测与内部调用使用）。
+        """
         path = self.uploads_dir / f"{sha256}.apk"
+        if file_path is not None:
+            tmp = Path(file_path)
+            if path.exists():
+                tmp.unlink(missing_ok=True)
+                return path
+            try:
+                os.replace(tmp, path)
+                return path
+            except OSError:
+                pass
+            copy_tmp = self.uploads_dir / f".{uuid.uuid4().hex}.copy"
+            try:
+                with open(tmp, "rb") as src, open(copy_tmp, "wb") as dst:
+                    shutil.copyfileobj(src, dst, 1024 * 1024)
+                os.replace(copy_tmp, path)
+            finally:
+                copy_tmp.unlink(missing_ok=True)
+                tmp.unlink(missing_ok=True)
+            return path
         if not path.exists():
             # 内容寻址：同名即同内容，直接落最终文件（避免 Windows 上 rename 占用冲突）
-            path.write_bytes(data)
+            path.write_bytes(data if data is not None else b"")
         return path
 
     def create_task(
@@ -106,7 +134,8 @@ class TaskService:
         filename: str,
         sha256: str,
         size: int,
-        data: bytes,
+        data: bytes | None = None,
+        file_path: Path | None = None,
         policy_source: str = "auto",
         policy_text: str | None = None,
         features_text: str | None = None,
@@ -123,7 +152,7 @@ class TaskService:
         )
         if old:
             return old["id"], True
-        self.save_upload(sha256, data)
+        self.save_upload(sha256, data, file_path=file_path)
         task_id = uuid.uuid4().hex[:16]
         self.db.execute(
             """INSERT INTO task (id, apk_filename, apk_sha256, apk_size, policy_source, policy_sha256, policy_text,

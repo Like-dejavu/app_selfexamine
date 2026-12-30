@@ -5,8 +5,8 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 import hashlib
 import html as html_lib
-import io
 import re
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -20,7 +20,7 @@ from ..config import Settings
 from ..services import TaskService
 from ..storage import Database
 
-MAX_APK_BYTES = 100 * 1024 * 1024
+_UPLOAD_CHUNK = 1024 * 1024  # 上传流式读取的块大小（字节）
 MAX_POLICY_CHARS = 50_000
 _WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 _POLICY_EXTS = {".txt", ".md", ".html", ".htm"}
@@ -40,20 +40,28 @@ def _html_to_text(raw: str) -> str:
     return "\n".join(ln for ln in lines if ln)
 
 
-def _valid_apk(filename: str, data: bytes) -> str | None:
-    """返回错误信息；合法返回 None。"""
+def _valid_apk(filename: str, path: Path, size: int, max_bytes: int, max_mb: int) -> str | None:
+    """校验已落盘的 APK；返回错误信息，合法返回 None。
+
+    只看文件名、大小、魔数、ZIP 目录（不解压），因此大文件也不会占用额外内存。
+    """
     if not filename or not filename.lower().endswith(".apk"):
         return "仅接受 .apk 文件"
-    if not data:
+    if size <= 0:
         return "文件为空"
-    if len(data) > MAX_APK_BYTES:
-        return "APK 超过 100 MB 上限"
-    if data[:4] != b"PK\x03\x04":
+    if size > max_bytes:
+        return f"APK 超过 {max_mb} MB 上限"
+    try:
+        with open(path, "rb") as fh:
+            magic = fh.read(4)
+    except OSError:
+        return "上传文件读取失败"
+    if magic != b"PK\x03\x04":
         return "文件魔数不是 ZIP（PK\\x03\\x04）"
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        with zipfile.ZipFile(path) as zf:
             names = set(zf.namelist())
-    except zipfile.BadZipFile:
+    except (zipfile.BadZipFile, OSError):
         return "文件不是合法 ZIP 归档"
     if "AndroidManifest.xml" not in names:
         return "归档内没有 AndroidManifest.xml，不是有效 APK"
@@ -121,6 +129,8 @@ def create_app(
             "rule_version": settings.rule_version,
             "prompt_version": settings.prompt_version,
             "model_configured": bool(settings.model_api_key),
+            "max_apk_mb": settings.max_apk_mb,
+            "max_apk_bytes": settings.max_apk_mb * 1024 * 1024,
         }
 
     # ------------------------------------------------------------------- tasks
@@ -142,11 +152,45 @@ def create_app(
             return _err(503, "MODEL_NOT_CONFIGURED", "未配置模型 API Key（MODEL_API_KEY），暂不能提交分析任务。")
         if apk is None:
             return _err(400, "APK_INVALID", "缺少 apk 文件字段。")
-        data = await apk.read()
-        problem = _valid_apk(apk.filename or "", data)
-        if problem:
-            return _err(400, "APK_INVALID", problem)
+        filename = apk.filename or ""
+        if not filename or not filename.lower().endswith(".apk"):
+            return _err(400, "APK_INVALID", "仅接受 .apk 文件")
+        max_mb = settings.max_apk_mb
+        max_bytes = max_mb * 1024 * 1024
+        declared = getattr(apk, "size", None)
+        if declared is not None and declared > max_bytes:
+            return _err(400, "APK_INVALID", f"APK 超过 {max_mb} MB 上限")
 
+        # 流式落盘：每次只读 1 MB，边写边算 SHA-256，不在内存里持有整包字节。
+        s.uploads_dir.mkdir(parents=True, exist_ok=True)
+        tmp_path = s.uploads_dir / f".{uuid.uuid4().hex}.part"
+        size = 0
+        try:
+            digest = hashlib.sha256()
+            with open(tmp_path, "wb") as out:
+                while True:
+                    chunk = await apk.read(_UPLOAD_CHUNK)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > max_bytes:
+                        return _err(400, "APK_INVALID", f"APK 超过 {max_mb} MB 上限")
+                    digest.update(chunk)
+                    out.write(chunk)
+            problem = _valid_apk(filename, tmp_path, size, max_bytes, max_mb)
+            if problem:
+                return _err(400, "APK_INVALID", problem)
+            return await _submit(s, background, filename, digest.hexdigest(), size, tmp_path, policy_file, policy_text, features)
+        finally:
+            # 成功时暂存文件已被移动/复制到最终位置；失败或复用时在此清理残留。
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    async def _submit(s: TaskService, background: BackgroundTasks, filename: str, sha: str, size: int,
+                      tmp_path: Path, policy_file: UploadFile | None, policy_text: str | None, features: str | None):
+        """APK 已落盘并通过校验后的政策/功能文本处理与建任务（暂存文件由 create_task 迁移或最终清理）。"""
         source = "auto"
         text: str | None = None
         if policy_file is not None and policy_file.filename:
@@ -173,9 +217,8 @@ def create_app(
             lines = [ln.strip() for ln in features.splitlines() if ln.strip()]
             feat = "\n".join(lines) if lines else None
 
-        sha = hashlib.sha256(data).hexdigest()
         task_id, reused = s.create_task(
-            filename=apk.filename or "upload.apk", sha256=sha, size=len(data), data=data,
+            filename=filename or "upload.apk", sha256=sha, size=size, file_path=tmp_path,
             policy_source=source, policy_text=text, features_text=feat,
         )
         if reused:
