@@ -8,6 +8,34 @@ from pathlib import Path
 
 from .engine import RULE_VERSION
 
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def load_dotenv(path: Path | None = None) -> None:
+    """把项目根目录的 .env 读入环境变量（不覆盖已存在的变量，不依赖第三方库）。
+
+    仅作为本地运行的便利入口；生产环境仍可直接由 shell / 容器注入环境变量。
+    .env 已被 .gitignore 忽略，不会入库。
+    """
+    env_file = path or (_PROJECT_ROOT / ".env")
+    try:
+        text = env_file.read_text(encoding="utf-8-sig")
+    except OSError:
+        return
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if key.startswith("export "):
+            key = key[len("export "):].strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+
 
 @dataclass
 class Settings:
@@ -24,6 +52,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        load_dotenv()
         env = os.environ
         return cls(
             data_dir=Path(env.get("DATA_DIR", "./data")),

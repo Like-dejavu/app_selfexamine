@@ -54,13 +54,14 @@ app_selfexamine/
 python -m pip install -e ".[dev]"      # 或 pip install fastapi uvicorn pydantic python-multipart httpx Jinja2 pytest
 ```
 
-模型 Key 只经环境变量注入（见 .env.example）：
+模型 Key 放在项目根目录的 `.env` 里即可（由 `.env.example` 复制而来，已被 `.gitignore` 忽略），启动时自动读取；也可以用环境变量注入（环境变量优先）：
 
 ```powershell
-$env:MODEL_API_KEY = "sk-..."          # PowerShell；bash 用 export MODEL_API_KEY=...
-$env:MODEL_NAME = "deepseek-chat"      # 可选：OpenAI 兼容 /chat/completions 的任意模型
+Copy-Item .env.example .env            # 然后用编辑器打开 .env，把 MODEL_API_KEY 改成你的 Key
 python -m app.main                     # 等价于 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
+
+`.env` 里的 `MODEL_NAME`、`MODEL_BASE_URL` 可按所用模型服务修改（任意 OpenAI 兼容 `/chat/completions`）。
 
 打开 <http://127.0.0.1:8000/> 即为正式前端：上传 APK（可选粘贴政策、填功能清单）→ 实时进度 → 31 条结论（A 类三态 / B 类线索 / C 类不覆盖）→ 点条款看证据抽屉与字符定位 → 复制整改句 → 预览/下载 HTML、Markdown 报告。`GET /docs` 是可交互的 OpenAPI 文档，`GET /healthz` 返回服务与模型配置状态。
 
